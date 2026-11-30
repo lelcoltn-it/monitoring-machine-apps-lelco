@@ -136,12 +136,10 @@ class DashboardController extends Controller
             ->get()
             ->map(function (Task $task) use ($today, $user, $isAdmin) {
                 $status = strtoupper((string) $task->status);
-                if ($status !== 'COMPLETED' && $status !== 'IN_PROGRESS' && $task->due_date) {
-                    if ($task->due_date->lt($today)) {
-                        $status = 'OVERDUE';
-                    } elseif ($task->due_date->isSameDay($today) && $status === 'UPCOMING') {
-                        $status = 'DUE';
-                    }
+                if ($task->isOverdue()) {
+                    $status = 'OVERDUE';
+                } elseif ($status === 'UPCOMING' && $task->due_date && $task->due_date->isSameDay($today)) {
+                    $status = 'DUE';
                 }
 
                 $isAssignedToOther = ! is_null($task->assigned_user_id)
@@ -161,7 +159,7 @@ class DashboardController extends Controller
                     'status' => $status,
                     'assignedUserName' => $task->user?->full_name,
                     'isAssignedToOther' => $isAssignedToOther,
-                    'canWork' => $isAdmin || ! $isAssignedToOther,
+                    'canWork' => $status !== 'OVERDUE' && ($isAdmin || ! $isAssignedToOther),
                 ];
             })
             ->values();

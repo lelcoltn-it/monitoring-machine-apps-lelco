@@ -23,6 +23,8 @@
 
     class TaskController extends Controller {
 
+        public const OVERDUE_MESSAGE = 'Task inspeksi ini sudah overdue (melewati batas waktu) sehingga tidak bisa di-scan atau dimulai lagi. Hubungi admin untuk membuat task baru.';
+
          public function buildEnterpriseSnapshot($task, array $submittedAnswers)
     {
         $form = $task->form()->with(['sections.questions.options'])->first();
@@ -257,7 +259,7 @@
 
             // Hitung hak kerja (canWork)
             $canWork = true;
-            if ($task->status === 'COMPLETED') {
+            if ($task->status === 'COMPLETED' || $task->isOverdue()) {
                 $canWork = false;
             } elseif ($currentUser->hasRole(User::ROLE_ADMIN)) {
                 $canWork = true;
@@ -280,7 +282,7 @@
                 'activity' => $task->form?->form_title,
                 'scheduledDate' => $task->due_date ? $task->due_date->format('Y-m-d') : null,
                 'endDate'  => $task->end_date ? $task->end_date->format('Y-m-d') : null,
-                'status' => $task->status,
+                'status' => $task->isOverdue() ? 'OVERDUE' : $task->status,
                 'inspectorName' => $inspectorName,
                 'completedAt' => $task->completed_at ? Carbon::parse($task->completed_at)->format('H:i') : null,
                 'assignedUserId' => $task->assigned_user_id,
@@ -420,6 +422,11 @@
             return redirect()->route('tasks.index')->with('error', 'Task ini belum dapat dikerjakan karena jadwal belum dimulai.');
         }
 
+        // Task yang sudah overdue tidak bisa dimulai lagi (berlaku untuk semua role).
+        if ($task->isOverdue()) {
+            return redirect()->route('tasks.index')->with('error', self::OVERDUE_MESSAGE);
+        }
+
         // Gate PIC: hanya penanggung jawab mesin yang boleh membuka form inspeksi ini.
         $machine = $task->machine;
         $currentUser = auth()->user();
@@ -523,6 +530,11 @@
         {
             // 1. Load task beserta relasi form, sections, questions, dan options
             $task = Task::with(['form.sections.questions.options', 'form.machine'])->findOrFail($id);
+
+            // 1a. Task overdue (belum pernah dimulai) tidak boleh disubmit lewat jalur manapun.
+            if ($task->isOverdue()) {
+                return redirect()->route('tasks.index')->with('error', self::OVERDUE_MESSAGE);
+            }
 
             // 1b. Gate PIC: tolak submit dari user yang bukan penanggung jawab mesin
             // (misalnya tab lama yang masih terbuka setelah PIC mesin diubah).
@@ -985,6 +997,10 @@
     {
         $task = Task::findOrFail($id);
 
+        if ($task->isOverdue()) {
+            return response()->json(['success' => false, 'message' => self::OVERDUE_MESSAGE], 422);
+        }
+
         $draftMachine = $task->machine;
 
         if ($draftMachine && ! $draftMachine->canBeWorkedBy(auth()->user())) {
@@ -1171,9 +1187,9 @@
             ], 403);
         }
 
-        // 2. Cari task aktif (DUE, OVERDUE, atau IN_PROGRESS) milik user ini
-        $task = Task::where('machine_id', $machine->id)
-            ->whereIn('status', ['DUE', 'OVERDUE', 'IN_PROGRESS'])
+        // 2. Cari task aktif (DUE atau IN_PROGRESS) milik user ini; task overdue tidak bisa dimulai
+        $candidates = Task::where('machine_id', $machine->id)
+            ->whereIn('status', ['DUE', 'OVERDUE', 'IN_PROGRESS', 'UPCOMING'])
             ->where(function($query) use ($userId, $request) {
                 if (! $request->user()->hasRole(User::ROLE_ADMIN)) {
                     $query->where(function ($sub) use ($userId) {
@@ -1189,12 +1205,18 @@
                 }
             })
             ->orderBy('due_date', 'asc')
-            ->first();
+            ->get();
+
+        $task = $candidates->first(fn (Task $t) => ! $t->isOverdue() && $t->status !== 'UPCOMING');
 
         if (!$task) {
+            if ($candidates->contains(fn (Task $t) => $t->isOverdue())) {
+                return response()->json(['success' => false, 'message' => self::OVERDUE_MESSAGE], 422);
+            }
+
             return response()->json([
                 'success' => false,
-                'message' => "Tidak ada task aktif (Due/Overdue) untuk mesin {$machine->machine_name} ({$machine->machine_code})."
+                'message' => "Tidak ada task aktif (Due) untuk mesin {$machine->machine_name} ({$machine->machine_code})."
             ], 404);
         }
 
@@ -1238,9 +1260,17 @@
 
         // Cari task apapun untuk mesin ini, tanpa filter user
     $tasks = Task::where('machine_id', $machine->id)
-        ->whereIn('status', ['DUE', 'OVERDUE', 'IN_PROGRESS', 'COMPLETED'])
+        ->whereIn('status', ['DUE', 'OVERDUE', 'IN_PROGRESS', 'COMPLETED', 'UPCOMING'])
         ->orderBy('due_date', 'asc')
         ->get();
+
+    // Task overdue tidak bisa dimulai; task UPCOMING belum berjalan.
+    $hasOverdue = $tasks->contains(fn (Task $t) => $t->isOverdue());
+    $tasks = $tasks->reject(fn (Task $t) => $t->isOverdue() || $t->status === 'UPCOMING')->values();
+
+    if ($tasks->isEmpty() && $hasOverdue) {
+        return redirect()->route('tasks.index')->with('error', self::OVERDUE_MESSAGE);
+    }
 
     $priority = ['IN_PROGRESS' => 1, 'OVERDUE' => 2, 'DUE' => 3, 'COMPLETED' => 4];
 

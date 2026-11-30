@@ -581,26 +581,18 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
                                                 );
                                             }
 
-                                            // ⚠️ OVERDUE: wajib scan QR fisik mesin terlebih dahulu
+                                            // ⛔ OVERDUE: tidak bisa di-scan atau dimulai lagi
                                             if (t.status === 'OVERDUE') {
                                                 const lateDays = t.endDate ? Math.abs(daysLeft(t.endDate, selectedDate)) : null;
                                                 return (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            triggerQrScanner({
-                                                                expectedMachineCode: t.machineCode,
-                                                                targetTaskId: t.taskId,
-                                                                machineName: t.machineName,
-                                                                activity: t.activity,
-                                                            })
-                                                        }
-                                                        className="w-full py-2 px-3 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg text-center transition-colors cursor-pointer shadow-sm"
+                                                    <div
+                                                        className="w-full py-2 px-3 text-[11px] font-semibold text-rose-800 bg-rose-50 border border-rose-200 rounded-lg text-center cursor-not-allowed"
+                                                        title="Task overdue tidak bisa dimulai. Hubungi admin."
                                                     >
                                                         {lateDays !== null
-                                                            ? `⚠️ Scan QR & Kerjakan (Terlambat ${lateDays} hari)`
-                                                            : '⚠️ Scan QR & Kerjakan (Terlambat)'}
-                                                    </button>
+                                                            ? `⛔ Overdue ${lateDays} hari, tidak bisa dimulai`
+                                                            : '⛔ Overdue, tidak bisa dimulai'}
+                                                    </div>
                                                 );
                                             }
 

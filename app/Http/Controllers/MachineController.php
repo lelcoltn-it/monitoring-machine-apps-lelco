@@ -205,12 +205,10 @@ class MachineController extends Controller
                 ->get()
                 ->map(function (Task $task) use ($machine, $currentUser) {
                     $status = strtoupper((string) $task->status);
-                    if ($status !== 'COMPLETED' && $status !== 'IN_PROGRESS' && $task->due_date) {
-                        if ($task->due_date->lt(today())) {
-                            $status = 'OVERDUE';
-                        } elseif ($task->due_date->isSameDay(today()) && $status === 'UPCOMING') {
-                            $status = 'DUE';
-                        }
+                    if ($task->isOverdue()) {
+                        $status = 'OVERDUE';
+                    } elseif ($status === 'UPCOMING' && $task->due_date && $task->due_date->isSameDay(today())) {
+                        $status = 'DUE';
                     }
 
                     $isAssignedToOther = $status === 'IN_PROGRESS'
@@ -218,7 +216,8 @@ class MachineController extends Controller
                         && $currentUser
                         && (int) $task->assigned_user_id !== (int) $currentUser->id;
 
-                    $canWork = in_array($status, ['DUE', 'OVERDUE', 'IN_PROGRESS'], true);
+                    // Task overdue tidak bisa di-scan atau dimulai lagi.
+                    $canWork = in_array($status, ['DUE', 'IN_PROGRESS'], true);
                     if ($canWork && $currentUser) {
                         if ($currentUser->hasRole(User::ROLE_ADMIN)) {
                             $canWork = ! $isAssignedToOther;

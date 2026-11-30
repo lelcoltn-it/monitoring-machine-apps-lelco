@@ -116,6 +116,26 @@ class Task extends Model {
             ->ofMany(['id' => 'max'], fn ($q) => $q->where('status', 'SUBMITTED'));
     }
 
+    /**
+     * Overdue = batas akhir (end_date) sudah lewat dan task belum pernah dimulai.
+     * Tidak bergantung pada cron tasks:mark-due, jadi tetap benar kalau cron telat.
+     * Task IN_PROGRESS tidak dianggap overdue (sudah dimulai, boleh diselesaikan).
+     */
+    public function isOverdue(): bool
+    {
+        if (in_array($this->status, ['COMPLETED', 'IN_PROGRESS'], true)) {
+            return false;
+        }
+
+        if ($this->status === 'OVERDUE') {
+            return true;
+        }
+
+        $limit = $this->end_date ?? $this->due_date;
+
+        return $limit !== null && $limit->lt(today());
+    }
+
     public function isFollowUp(): bool
     {
         return $this->origin_type === 'CONDITION';

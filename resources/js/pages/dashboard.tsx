@@ -716,7 +716,12 @@ export default function Dashboard({
                                                     )}
                                                 </div>
 
-                                                {['DUE', 'OVERDUE', 'IN_PROGRESS'].includes(t.status) && (
+                                                {t.status === 'OVERDUE' && (
+                                                    <span className="shrink-0 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg whitespace-nowrap self-center cursor-not-allowed">
+                                                        Overdue
+                                                    </span>
+                                                )}
+                                                {['DUE', 'IN_PROGRESS'].includes(t.status) && (
                                                     t.isAssignedToOther ? (
                                                         <span
                                                             className="shrink-0 px-2.5 py-1.5 text-[11px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded-lg whitespace-nowrap self-center cursor-not-allowed"

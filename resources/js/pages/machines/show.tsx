@@ -703,7 +703,12 @@ export default function MachineShow({
                                                 )}
                                             </div>
 
-                                            {['DUE', 'OVERDUE', 'IN_PROGRESS'].includes(item.status) && (
+                                            {item.status === 'OVERDUE' && (
+                                                <span className="shrink-0 inline-flex w-full sm:w-auto items-center justify-center px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 cursor-not-allowed">
+                                                    Overdue, tidak bisa dimulai
+                                                </span>
+                                            )}
+                                            {['DUE', 'IN_PROGRESS'].includes(item.status) && (
                                                 <div className="shrink-0">
                                                     {item.isAssignedToOther ? (
                                                         <span className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200">
