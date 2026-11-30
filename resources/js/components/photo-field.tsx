@@ -12,12 +12,17 @@ interface Props {
 /** Field foto: banyak foto, hanya dari kamera (tanpa galeri). */
 export default function PhotoField({ paths, uploading = false, onAdd, onRemove }: Props) {
     const [open, setOpen] = useState(false);
+    // Snapshot foto lama saat kamera dibuka, supaya foto yang baru diambil tidak terhitung dua kali.
+    const [existingAtOpen, setExistingAtOpen] = useState<string[]>([]);
 
     return (
         <div className="space-y-3">
             <button
                 type="button"
-                onClick={() => setOpen(true)}
+                onClick={() => {
+                    setExistingAtOpen(paths.map(photoUrl));
+                    setOpen(true);
+                }}
                 className="w-full flex items-center justify-center gap-2 p-4 border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50 hover:bg-blue-50/40 rounded-2xl text-xs sm:text-sm font-bold text-slate-700 cursor-pointer transition-colors"
             >
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -45,7 +50,13 @@ export default function PhotoField({ paths, uploading = false, onAdd, onRemove }
                 </div>
             )}
 
-            {open && <CameraCapture onCapture={onAdd} onClose={() => setOpen(false)} />}
+            {open && (
+                <CameraCapture
+                    onCapture={onAdd}
+                    onClose={() => setOpen(false)}
+                    existingUrls={existingAtOpen}
+                />
+            )}
         </div>
     );
 }
