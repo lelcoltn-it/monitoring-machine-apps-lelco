@@ -4,6 +4,51 @@ import { CheckCircle2 } from 'lucide-react';
 import AppLayout from '../../layouts/app-layout';
 import TicketFormModal, { TicketFormContext } from '../../components/ticket-form-modal';
 
+/** Link foto yang membuka pop up gambar (bukan tab baru). */
+function PhotoLink({ src, label }: { src: string; label: string }) {
+  const [open, setOpen] = useState(false);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-block mt-1 mr-2 text-[9px] font-bold text-blue-600 hover:underline cursor-pointer"
+      >
+        {label}
+      </button>
+      {open && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setOpen(false)}
+        >
+          <button
+            type="button"
+            aria-label="Tutup"
+            onClick={() => setOpen(false)}
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/20 text-white text-2xl font-bold cursor-pointer"
+          >
+            ×
+          </button>
+          <img
+            src={src}
+            alt={label}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-full object-contain rounded-lg"
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
 export interface BreakdownProblem {
   id: number;
   question_text: string;
@@ -303,15 +348,7 @@ export default function BreakdownIndex({ breakdowns = [] }: BreakdownIndexProps)
             </div>
           )}
           {(prob.photo_evidences?.length ? prob.photo_evidences : prob.photo_evidence ? [prob.photo_evidence] : []).map((p, i) => (
-            <a
-              key={p}
-              href={`/storage/${p}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block mt-1 mr-2 text-[9px] font-bold text-blue-600 hover:underline"
-            >
-              Foto Evidence {i + 1} ↗
-            </a>
+            <PhotoLink key={p} src={`/storage/${p}`} label={`Foto Evidence ${i + 1}`} />
           ))}
         </div>
       ))
