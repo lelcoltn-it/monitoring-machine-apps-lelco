@@ -58,6 +58,7 @@ export default function RecordIndex({ records, filters, machines, forms }: Props
                 {/* Filter */}
                 <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                        {/* baris 1: mesin, form, jenis, tanggal (2 kolom); baris 2: tombol */}
                         <select className={inputCls} value={form.machine_id} onChange={(e) => setForm({ ...form, machine_id: e.target.value })}>
                             <option value="">Semua mesin</option>
                             {machines.map((m) => (
@@ -79,16 +80,16 @@ export default function RecordIndex({ records, filters, machines, forms }: Props
                             <option value="INSPECTION">Inspeksi</option>
                             <option value="TICKET">Form tiket breakdown</option>
                         </select>
-                        <div className="flex items-center gap-1.5">
-                            <input type="date" className={inputCls} value={form.date_from} onChange={(e) => setForm({ ...form, date_from: e.target.value })} />
+                        <div className="flex items-center gap-1.5 min-w-0 sm:col-span-2 lg:col-span-2">
+                            <input type="date" className={`${inputCls} min-w-0`} value={form.date_from} onChange={(e) => setForm({ ...form, date_from: e.target.value })} />
                             <span className="text-slate-400 text-xs">–</span>
-                            <input type="date" className={inputCls} value={form.date_to} onChange={(e) => setForm({ ...form, date_to: e.target.value })} />
+                            <input type="date" className={`${inputCls} min-w-0`} value={form.date_to} onChange={(e) => setForm({ ...form, date_to: e.target.value })} />
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 sm:col-span-2 lg:col-span-5 lg:justify-end">
                             <button
                                 type="button"
                                 onClick={() => apply()}
-                                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
+                                className="flex-1 lg:flex-none lg:px-6 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
                             >
                                 <Filter className="w-3.5 h-3.5" /> Terapkan
                             </button>
