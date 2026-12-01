@@ -679,10 +679,10 @@ export default function FormEdit({ form, machines = [], conditionRefs = [] }: Pr
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <a
-                        href="/forms/import-template"
+                        href={`/forms/${form?.id}/export-excel`}
                         className="flex-1 sm:flex-none px-3 sm:px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition-colors text-center"
                     >
-                        Download Template
+                        Export Excel
                     </a>
                     <label className={`flex-1 sm:flex-none px-3 sm:px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition-colors text-center cursor-pointer ${isImporting ? 'opacity-50 pointer-events-none' : ''}`}>
                         {isImporting ? 'Mengimport...' : 'Import Excel'}

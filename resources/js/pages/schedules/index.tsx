@@ -453,6 +453,14 @@ export default function ScheduleIndex({ schedules = [], forms = [], machines = [
             return;
         }
 
+        const noPic = data.machine_assignments.filter((ma) => !ma.assigned_user_ids || ma.assigned_user_ids.length === 0);
+        if (noPic.length > 0) {
+            const names = noPic.map((ma) => machines.find((m) => m.id === ma.machine_id)?.machine_code ?? ma.machine_id).join(', ');
+            alert(`Pilih minimal satu operator (PIC) untuk setiap mesin.
+Belum ada operator: ${names}`);
+            return;
+        }
+
         if (editingSchedule) {
             put(`/schedules/${editingSchedule.id}`, {
                 onSuccess: () => closeModal(),
@@ -1170,7 +1178,7 @@ export default function ScheduleIndex({ schedules = [], forms = [], machines = [
                                                                 <span className="text-[10px] text-slate-500">
                                                                     {assignedUserIds.length > 0
                                                                         ? `${assignedUserIds.length} PIC ditargetkan`
-                                                                        : 'Terbuka untuk semua PIC mesin ini'}
+                                                                        : 'Wajib pilih minimal 1 operator'}
                                                                 </span>
                                                             </div>
 

@@ -68,6 +68,18 @@ class FormController extends Controller
             ->deleteFileAfterSend(true);
     }
 
+    /** Unduh form yang sudah ada dalam format template import (untuk edit massal). */
+    public function exportForm($id)
+    {
+        $form = Form::with(['sections.questions.options'])->findOrFail($id);
+
+        return response()
+            ->download(FormExcelTemplate::writeExport($form), 'Form-'.$form->form_code.'.xlsx', [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ])
+            ->deleteFileAfterSend(true);
+    }
+
     /**
      * Baca Excel terisi → struktur builder (JSON). Tidak menyimpan apa pun:
      * hasilnya dimuat ke builder, lalu admin menyimpan lewat store() biasa.
@@ -394,6 +406,12 @@ class FormController extends Controller
 
             $form->touch();
 
+            // Path foto yang masih dipakai payload (mis. hasil import Excel): jangan dihapus dari storage.
+            $keepImagePaths = collect($validate['sections'])
+                ->flatMap(fn ($sec) => collect($sec['questions'] ?? [])->flatMap(fn ($q) => (array) ($q['existing_question_images'] ?? [])))
+                ->filter(fn ($p) => is_string($p) && $p !== '')
+                ->all();
+
             $existingSectionIds = [];
             // Array untuk memetakan index section di frontend ke ID database asli
             $createdSectionIds = [];
@@ -441,7 +459,7 @@ class FormController extends Controller
                         ));
 
                         foreach ($oldImages as $oldImg) {
-                            if (! in_array($oldImg, $keptImages, true)) {
+                            if (! in_array($oldImg, $keptImages, true) && ! in_array($oldImg, $keepImagePaths, true)) {
                                 Storage::disk('public')->delete($oldImg);
                             }
                         }
@@ -544,9 +562,9 @@ class FormController extends Controller
                 // Hapus pertanyaan di section ini yang sudah dibuang oleh user dari frontend
                 FormQuestion::where('form_section_id', $section->id)
                     ->whereNotIn('id', $existingQuestionIds)
-                    ->each(function ($q) {
+                    ->each(function ($q) use ($keepImagePaths) {
                         foreach ($q->question_images as $imgPath) {
-                            Storage::disk('public')->delete($imgPath);
+                            if (! in_array($imgPath, $keepImagePaths, true)) { Storage::disk('public')->delete($imgPath); }
                         }
                         $q->delete();
                     });
@@ -556,10 +574,10 @@ class FormController extends Controller
             FormSection::with('questions.options')
                 ->where('form_id', $form->id)
                 ->whereNotIn('id', $existingSectionIds)
-                ->each(function ($removedSection) {
+                ->each(function ($removedSection) use ($keepImagePaths) {
                     foreach ($removedSection->questions as $q) {
                         foreach ($q->question_images as $imgPath) {
-                            Storage::disk('public')->delete($imgPath);
+                            if (! in_array($imgPath, $keepImagePaths, true)) { Storage::disk('public')->delete($imgPath); }
                         }
                         $q->options()->delete();
                         $q->delete();

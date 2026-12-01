@@ -101,6 +101,89 @@ class FormExcelTemplate
     }
 
     // =========================================================================
+    // EXPORT FORM YANG SUDAH ADA (format sama dengan template → bisa diimport lagi)
+    // =========================================================================
+
+    private const TYPE_LABELS = [
+        'TEXT' => 'Teks Singkat', 'TEXTAREA' => 'Paragraf', 'SELECT' => 'Pilihan Ganda',
+        'DROPDOWN' => 'Dropdown', 'CHECKBOX' => 'Checkbox', 'FILE' => 'Upload Foto',
+        'DATE' => 'Tanggal', 'TIME' => 'Waktu',
+    ];
+
+    public const COL_PHOTO = 'Foto Soal';
+
+    /**
+     * @param  \App\Models\Form  $form  dengan sections.questions.options sudah dimuat
+     */
+    public static function writeExport(\App\Models\Form $form): string
+    {
+        $type = $form->form_type instanceof \BackedEnum ? $form->form_type->value : (string) $form->form_type;
+
+        $noByCode = [];
+        $no = 0;
+        foreach ($form->sections as $section) {
+            foreach ($section->questions as $q) {
+                $noByCode[$q->question_code] = ++$no;
+            }
+        }
+
+        $rows = [];
+        $no = 0;
+        foreach ($form->sections as $section) {
+            $first = true;
+            foreach ($section->questions as $q) {
+                $no++;
+                $inputType = $q->input_type instanceof \BackedEnum ? $q->input_type->value : (string) $q->input_type;
+                $rules = (array) ($q->validation_rules ?? []);
+                $rule = isset($rules[0]) && is_array($rules[0]) ? $rules[0] : $rules;
+
+                $options = $q->options->sortBy('option_order');
+                $dependsNo = '';
+                $dependsAnswer = '';
+                if (! empty($rule['show_on_abnormal']) && ! empty($rule['trigger_question_code'])) {
+                    $code = (string) $rule['trigger_question_code'];
+                    $dependsNo = $noByCode[$code] ?? (str_starts_with($code, 'order:') ? '' : '');
+                    $dependsAnswer = implode('; ', (array) ($rule['trigger_option_texts'] ?? []));
+                }
+
+                $rows[] = [
+                    $no,
+                    $first ? $section->section_title : '',
+                    $first ? ($section->section_description === '-' ? '' : $section->section_description) : '',
+                    $q->question_text,
+                    self::TYPE_LABELS[$inputType] ?? $inputType,
+                    $q->is_required ? 'Ya' : 'Tidak',
+                    $options->pluck('option_text')->implode('; '),
+                    $options->where('is_normal', false)->pluck('option_text')->implode('; '),
+                    $q->standard_text ?? '',
+                    $q->help_text ?? '',
+                    $dependsNo,
+                    $dependsAnswer,
+                    $inputType === 'FILE' ? implode('; ', (array) ($rule['allowed_file_type'] ?? [])) : '',
+                    implode('; ', $q->question_images),
+                ];
+                $first = false;
+            }
+        }
+
+        return (new SimpleXlsxWriter())
+            ->addSheet(self::SHEET_INFO, ['Isian', 'Nilai'], [
+                ['Judul Form', $form->form_title],
+                ['Deskripsi', $form->form_description === '-' ? '' : $form->form_description],
+                ['Tipe Form', $type],
+            ])
+            ->addSheet(self::SHEET_QUESTIONS, [...self::COLUMNS, self::COL_PHOTO], $rows)
+            ->addSheet(self::SHEET_GUIDE, ['Petunjuk', 'Keterangan'], [
+                ['CARA PAKAI', ''],
+                ['1', 'Ubah isi sheet "Pertanyaan" secara massal (ganti teks, opsi, tipe, tambah/hapus baris).'],
+                ['2', 'Di aplikasi: Manajemen Formulir → Edit Form → Import Excel, periksa hasilnya, lalu klik Simpan.'],
+                ['3', 'Kolom "Foto Soal" berisi lokasi foto soal yang sekarang terpasang (pisahkan dengan ;). Biarkan agar foto tetap dipakai, kosongkan untuk melepas foto. Foto baru ditambah lewat tombol upload di builder.'],
+                ['4', 'Kolom lain sama persis dengan template import (lihat template kosong untuk penjelasan tiap kolom).'],
+            ])
+            ->writeToTempFile();
+    }
+
+    // =========================================================================
     // IMPORT
     // =========================================================================
 
@@ -132,7 +215,7 @@ class FormExcelTemplate
         $rows = $sheets[self::SHEET_QUESTIONS];
         $header = array_map(fn ($h) => self::key($h), $rows[0] ?? []);
         $col = [];
-        foreach (self::COLUMNS as $name) {
+        foreach ([...self::COLUMNS, self::COL_PHOTO] as $name) {
             $idx = array_search(self::key($name), $header, true);
             $col[$name] = $idx === false ? null : $idx;
         }
@@ -243,6 +326,11 @@ class FormExcelTemplate
                 'question_text' => $text,
                 'question_image' => null,
                 'question_image_url' => '',
+                // Hanya path foto yang benar-benar ada di storage yang dipertahankan.
+                'existing_question_images' => array_values(array_filter(
+                    self::splitList($get($row, self::COL_PHOTO)),
+                    fn ($p) => ! str_contains($p, '..') && \Illuminate\Support\Facades\Storage::disk('public')->exists($p)
+                )),
                 'input_type' => $type,
                 'help_text' => $get($row, 'Keterangan'),
                 'standard_text' => $isTicketing ? '' : $get($row, 'Standar'),

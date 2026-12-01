@@ -94,6 +94,7 @@ Route::middleware(['auth', 'CheckUserStatus','role:ADMIN'])->group(function () {
     Route::get('forms', [FormController::class, 'index'])->name('forms.index');
     Route::get('/forms/create', [FormController::class, 'create'])->name('forms.create');
     Route::get('/forms/import-template', [FormController::class, 'downloadTemplate'])->name('forms.importTemplate');
+    Route::get('/forms/{id}/export-excel', [FormController::class, 'exportForm'])->whereNumber('id')->name('forms.exportExcel');
     Route::post('/forms/import-excel', [FormController::class, 'importExcel'])->name('forms.importExcel');
     Route::post('/forms', [FormController::class, 'store'])->name('forms.store');
     Route::get('/forms/{id}/edit', [FormController::class, 'edit'])->name('forms.edit');

@@ -202,10 +202,12 @@ class ScheduleController extends Controller
             'skip_holidays' => 'nullable|boolean',
             'machine_assignments' => 'required|array|min:1',
             'machine_assignments.*.machine_id' => 'required|integer|distinct|exists:machines,id',
-            'machine_assignments.*.assigned_user_ids' => 'nullable|array',
+            'machine_assignments.*.assigned_user_ids' => 'required|array|min:1',
             'machine_assignments.*.assigned_user_ids.*' => 'integer|exists:users,id',
         ], [
             'form_id.unique' => 'Form ini sudah memiliki pengaturan jadwal. Silakan edit jadwal yang sudah ada.',
+            'machine_assignments.*.assigned_user_ids.required' => 'Pilih minimal satu operator (PIC) untuk setiap mesin.',
+            'machine_assignments.*.assigned_user_ids.min' => 'Pilih minimal satu operator (PIC) untuk setiap mesin.',
         ]);
 
         if (ScheduleCondition::where('target_form_id', $validate['form_id'])->exists()) {
@@ -266,10 +268,12 @@ class ScheduleController extends Controller
             'skip_holidays' => 'nullable|boolean',
             'machine_assignments' => 'required|array|min:1',
             'machine_assignments.*.machine_id' => 'required|integer|distinct|exists:machines,id',
-            'machine_assignments.*.assigned_user_ids' => 'nullable|array',
+            'machine_assignments.*.assigned_user_ids' => 'required|array|min:1',
             'machine_assignments.*.assigned_user_ids.*' => 'integer|exists:users,id',
         ], [
             'form_id.unique' => 'Form ini sudah memiliki pengaturan jadwal. Silakan edit jadwal yang sudah ada.',
+            'machine_assignments.*.assigned_user_ids.required' => 'Pilih minimal satu operator (PIC) untuk setiap mesin.',
+            'machine_assignments.*.assigned_user_ids.min' => 'Pilih minimal satu operator (PIC) untuk setiap mesin.',
         ]);
 
         return DB::transaction(function () use ($request, $schedule, $validate) {
