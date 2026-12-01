@@ -39,7 +39,7 @@ class Schedule extends Model
      *
      * @param  array<string, string>  $holidayMap  [Y-m-d => nama libur]
      */
-    public function isWorkingDate(\Carbon\Carbon $date, array $holidayMap = []): bool
+    public function isWorkingDate(\Carbon\CarbonInterface $date, array $holidayMap = []): bool
     {
         if ($this->frequency_type === 'DAILY' && ! empty($this->working_days)) {
             $days = array_map('intval', (array) $this->working_days);
