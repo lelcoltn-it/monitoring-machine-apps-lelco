@@ -21,8 +21,9 @@ class SimpleXlsxWriter
     /**
      * @param  array<int, string>  $headers
      * @param  array<int, array<int, mixed>>  $rows
+     * @param  array<int, array{0: int, 1: int, 2: string}>  $images  [indeks baris data (0 = baris pertama data), indeks kolom, path file jpg/png]
      */
-    public function addSheet(string $name, array $headers, array $rows): self
+    public function addSheet(string $name, array $headers, array $rows, array $images = []): self
     {
         // Nama sheet Excel maksimal 31 karakter dan tidak boleh mengandung : \ / ? * [ ]
         $cleanName = preg_replace('/[:\\\\\/?*\[\]]/', ' ', $name) ?: 'Sheet';
@@ -32,6 +33,7 @@ class SimpleXlsxWriter
             'name' => $cleanName,
             'headers' => array_values($headers),
             'rows' => array_values($rows),
+            'images' => $this->layoutImages($images),
         ];
 
         return $this;
@@ -67,8 +69,20 @@ class SimpleXlsxWriter
             $sheetNum = $index + 1;
             $zip->addFromString(
                 "xl/worksheets/sheet{$sheetNum}.xml",
-                $this->buildWorksheetXml($sheet['headers'], $sheet['rows'])
+                $this->buildWorksheetXml($sheet['headers'], $sheet['rows'], $sheet['images'])
             );
+            if ($sheet['images']['items'] !== []) {
+                $zip->addFromString("xl/worksheets/_rels/sheet{$sheetNum}.xml.rels",
+                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                    . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing' . $sheetNum . '.xml"/>'
+                    . '</Relationships>');
+                $zip->addFromString("xl/drawings/drawing{$sheetNum}.xml", $this->buildDrawingXml($sheet['images']['items']));
+                $zip->addFromString("xl/drawings/_rels/drawing{$sheetNum}.xml.rels", $this->buildDrawingRelsXml($sheet['images']['items'], $sheetNum));
+                foreach ($sheet['images']['items'] as $i => $img) {
+                    $zip->addFile($img['path'], "xl/media/s{$sheetNum}_img" . ($i + 1) . '.' . $img['ext']);
+                }
+            }
         }
 
         $zip->close();
@@ -82,12 +96,17 @@ class SimpleXlsxWriter
         foreach ($this->sheets as $index => $_) {
             $num = $index + 1;
             $overrides .= '<Override PartName="/xl/worksheets/sheet' . $num . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+            if ($this->sheets[$index]['images']['items'] !== []) {
+                $overrides .= '<Override PartName="/xl/drawings/drawing' . $num . '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>';
+            }
         }
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
             . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
             . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Default Extension="png" ContentType="image/png"/>'
+            . '<Default Extension="jpg" ContentType="image/jpeg"/>'
             . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
             . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
             . $overrides
@@ -172,7 +191,7 @@ class SimpleXlsxWriter
      * @param  array<int, string>  $headers
      * @param  array<int, array<int, mixed>>  $rows
      */
-    private function buildWorksheetXml(array $headers, array $rows): string
+    private function buildWorksheetXml(array $headers, array $rows, array $images = ['items' => [], 'rowHeights' => [], 'colWidths' => []]): string
     {
         $colWidths = [];
         foreach ($headers as $cIdx => $h) {
@@ -188,7 +207,8 @@ class SimpleXlsxWriter
 
         foreach ($rows as $rIdx => $row) {
             $rowNum = $rIdx + 2;
-            $sheetData .= '<row r="' . $rowNum . '">';
+            $ht = $images['rowHeights'][$rIdx] ?? null;
+            $sheetData .= '<row r="' . $rowNum . '"' . ($ht ? ' ht="' . $ht . '" customHeight="1"' : '') . '>';
             foreach ($headers as $cIdx => $_) {
                 $val = $row[$cIdx] ?? '';
                 $ref = $this->colLetter($cIdx) . $rowNum;
@@ -206,6 +226,10 @@ class SimpleXlsxWriter
             $sheetData .= '</row>';
         }
 
+        foreach ($images['colWidths'] as $cIdx => $w) {
+            $colWidths[$cIdx] = max($colWidths[$cIdx] ?? 0, $w);
+        }
+
         $colsXml = '<cols>';
         foreach ($colWidths as $cIdx => $width) {
             $colNum = $cIdx + 1;
@@ -214,11 +238,92 @@ class SimpleXlsxWriter
         $colsXml .= '</cols>';
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
             . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
             . $colsXml
             . '<sheetData>' . $sheetData . '</sheetData>'
+            . ($images['items'] !== [] ? '<drawing r:id="rId1"/>' : '')
             . '</worksheet>';
+    }
+
+    private const IMG_MAX_W = 140; // px
+    private const IMG_MAX_H = 105; // px
+    private const IMG_GAP = 6;     // px
+
+    /**
+     * Hitung ukuran & posisi tiap gambar (berjajar ke kanan di sel yang sama), tinggi baris, dan lebar kolom.
+     * Hanya jpg/png yang didukung Excel; file lain / tidak terbaca dilewati.
+     *
+     * @return array{items: array<int, array<string, mixed>>, rowHeights: array<int, float>, colWidths: array<int, float>}
+     */
+    private function layoutImages(array $images): array
+    {
+        $items = [];
+        $rowPx = [];
+        $colPx = [];
+        $cursor = [];
+
+        foreach ($images as [$row, $col, $path]) {
+            $ext = strtolower(pathinfo((string) $path, PATHINFO_EXTENSION));
+            if (! in_array($ext, ['jpg', 'jpeg', 'png'], true) || ! is_file($path)) {
+                continue;
+            }
+            $size = @getimagesize($path);
+            if (! $size || $size[0] < 1 || $size[1] < 1) {
+                continue;
+            }
+            $scale = min(self::IMG_MAX_W / $size[0], self::IMG_MAX_H / $size[1], 1);
+            $w = max(1, (int) round($size[0] * $scale));
+            $h = max(1, (int) round($size[1] * $scale));
+
+            $key = $row . ':' . $col;
+            $x = $cursor[$key] ?? 4;
+            $cursor[$key] = $x + $w + self::IMG_GAP;
+
+            $items[] = ['row' => $row, 'col' => $col, 'x' => $x, 'w' => $w, 'h' => $h, 'path' => $path, 'ext' => $ext === 'jpeg' ? 'jpg' : $ext];
+            $rowPx[$row] = max($rowPx[$row] ?? 0, $h + 8);
+            $colPx[$col] = max($colPx[$col] ?? 0, $cursor[$key]);
+        }
+
+        return [
+            'items' => $items,
+            'rowHeights' => array_map(fn ($px) => round($px * 0.75, 2), $rowPx),
+            'colWidths' => array_map(fn ($px) => round($px / 7, 2), $colPx),
+        ];
+    }
+
+    private function buildDrawingXml(array $items): string
+    {
+        $anchors = '';
+        foreach ($items as $i => $img) {
+            $id = $i + 1;
+            $anchors .= '<xdr:oneCellAnchor>'
+                . '<xdr:from><xdr:col>' . $img['col'] . '</xdr:col><xdr:colOff>' . ($img['x'] * 9525) . '</xdr:colOff>'
+                . '<xdr:row>' . ($img['row'] + 1) . '</xdr:row><xdr:rowOff>' . (4 * 9525) . '</xdr:rowOff></xdr:from>'
+                . '<xdr:ext cx="' . ($img['w'] * 9525) . '" cy="' . ($img['h'] * 9525) . '"/>'
+                . '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="' . ($id + 1) . '" name="Foto ' . $id . '"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>'
+                . '<xdr:blipFill><a:blip r:embed="rId' . $id . '"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>'
+                . '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' . ($img['w'] * 9525) . '" cy="' . ($img['h'] * 9525) . '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>'
+                . '<xdr:clientData/></xdr:oneCellAnchor>';
+        }
+
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+            . 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+            . 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . $anchors . '</xdr:wsDr>';
+    }
+
+    private function buildDrawingRelsXml(array $items, int $sheetNum): string
+    {
+        $rels = '';
+        foreach ($items as $i => $img) {
+            $id = $i + 1;
+            $rels .= '<Relationship Id="rId' . $id . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/s' . $sheetNum . '_img' . $id . '.' . $img['ext'] . '"/>';
+        }
+
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' . $rels . '</Relationships>';
     }
 
     private function colLetter(int $index): string

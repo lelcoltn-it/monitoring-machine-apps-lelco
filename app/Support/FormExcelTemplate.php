@@ -128,6 +128,8 @@ class FormExcelTemplate
         }
 
         $rows = [];
+        $images = [];
+        $previewCol = count(self::COLUMNS) + 1; // kolom setelah "Foto Soal"
         $no = 0;
         foreach ($form->sections as $section) {
             $first = true;
@@ -161,7 +163,13 @@ class FormExcelTemplate
                     $dependsAnswer,
                     $inputType === 'FILE' ? implode('; ', (array) ($rule['allowed_file_type'] ?? [])) : '',
                     implode('; ', $q->question_images),
+                    '',
                 ];
+                foreach ($q->question_images as $imgPath) {
+                    if (! str_contains($imgPath, '..')) {
+                        $images[] = [count($rows) - 1, $previewCol, \Illuminate\Support\Facades\Storage::disk('public')->path($imgPath)];
+                    }
+                }
                 $first = false;
             }
         }
@@ -172,7 +180,7 @@ class FormExcelTemplate
                 ['Deskripsi', $form->form_description === '-' ? '' : $form->form_description],
                 ['Tipe Form', $type],
             ])
-            ->addSheet(self::SHEET_QUESTIONS, [...self::COLUMNS, self::COL_PHOTO], $rows)
+            ->addSheet(self::SHEET_QUESTIONS, [...self::COLUMNS, self::COL_PHOTO, 'Preview Foto (tidak diimport)'], $rows, $images)
             ->addSheet(self::SHEET_GUIDE, ['Petunjuk', 'Keterangan'], [
                 ['CARA PAKAI', ''],
                 ['1', 'Ubah isi sheet "Pertanyaan" secara massal (ganti teks, opsi, tipe, tambah/hapus baris).'],
