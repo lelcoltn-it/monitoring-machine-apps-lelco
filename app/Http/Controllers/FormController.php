@@ -73,8 +73,13 @@ class FormController extends Controller
     {
         $form = Form::with(['sections.questions.options'])->findOrFail($id);
 
+        // Judul form dibersihkan dari karakter yang tidak boleh ada di nama file.
+        $title = trim(preg_replace('/\s+/', ' ', preg_replace('/[\\\\\/:*?"<>|\x00-\x1F]/u', ' ', (string) $form->form_title)));
+        $title = mb_substr($title, 0, 80);
+        $fileName = ($title !== '' ? $title.' - ' : '').$form->form_code.'.xlsx';
+
         return response()
-            ->download(FormExcelTemplate::writeExport($form), 'Form-'.$form->form_code.'.xlsx', [
+            ->download(FormExcelTemplate::writeExport($form), $fileName, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ])
             ->deleteFileAfterSend(true);
