@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
+import axios from 'axios';
 import AppLayout from '@/layouts/app-layout';
 import { compressQuestionImage } from '@/lib/compress-image';
 import FormTaskPreviewModal from '@/components/forms/FormTaskPreviewModal';
@@ -350,6 +351,55 @@ export default function FormEdit({ form, machines = [], conditionRefs = [] }: Pr
     const toggleCollapseSection = (sIndex: number) => {
         setCollapsedSections(prev => ({ ...prev, [sIndex]: !prev[sIndex] }));
     };
+    const allCollapsed = data.sections.length > 0 && data.sections.every((_, i) => collapsedSections[i]);
+    const toggleCollapseAll = () => {
+        const next: Record<number, boolean> = {};
+        data.sections.forEach((_, i) => { next[i] = !allCollapsed; });
+        setCollapsedSections(next);
+    };
+
+    const [isImporting, setIsImporting] = useState(false);
+
+    // Import Excel: hasil dimuat ke builder, baru tersimpan lewat tombol Simpan.
+    const handleImportExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+
+        if (!confirm('Seluruh bagian & pertanyaan saat ini akan diganti dengan isi file Excel (baru berlaku setelah klik Simpan). Lanjutkan?')) return;
+
+        setIsImporting(true);
+        setErrorMessage(null);
+        try {
+            const body = new FormData();
+            body.append('file', file);
+            const { data: result } = await axios.post('/forms/import-excel', body);
+            // Tipe & mesin form yang sedang diedit dipertahankan; hanya judul/deskripsi/isi yang diganti.
+            setData(prev => ({
+                ...prev,
+                metadata: {
+                    ...prev.metadata,
+                    form_title: result.metadata.form_title || prev.metadata.form_title,
+                    form_description: result.metadata.form_description ?? prev.metadata.form_description,
+                },
+                sections: result.sections,
+            }));
+            setCollapsedSections({});
+            setToast({
+                type: 'success',
+                title: 'Import berhasil',
+                description: `${result.sections.reduce((n: number, s: any) => n + s.questions.length, 0)} pertanyaan dimuat. Periksa lalu klik Simpan.`,
+            } as ToastPayload);
+        } catch (err: any) {
+            const errors: string[] = err?.response?.data?.errors
+                ? (Array.isArray(err.response.data.errors) ? err.response.data.errors : Object.values(err.response.data.errors).flat() as string[])
+                : ['Gagal membaca file. Pastikan memakai template .xlsx.'];
+            setErrorMessage(`Import gagal:\n• ${errors.slice(0, 15).join('\n• ')}${errors.length > 15 ? `\n…dan ${errors.length - 15} kesalahan lain` : ''}`);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        } finally {
+            setIsImporting(false);
+        }
+    };
 
     const totalQuestions = data.sections.reduce((acc, sec) => acc + sec.questions.length, 0);
 
@@ -627,7 +677,17 @@ export default function FormEdit({ form, machines = [], conditionRefs = [] }: Pr
                     <h1 className="text-lg sm:text-xl font-bold text-slate-800 tracking-tight">Edit Template Form</h1>
                     <p className="text-[11px] sm:text-xs text-slate-500">Perbarui cetak biru (blueprint) pertanyaan inspeksi mesin.</p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <a
+                        href="/forms/import-template"
+                        className="flex-1 sm:flex-none px-3 sm:px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition-colors text-center"
+                    >
+                        Download Template
+                    </a>
+                    <label className={`flex-1 sm:flex-none px-3 sm:px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition-colors text-center cursor-pointer ${isImporting ? 'opacity-50 pointer-events-none' : ''}`}>
+                        {isImporting ? 'Mengimport...' : 'Import Excel'}
+                        <input type="file" accept=".xlsx" className="hidden" onChange={handleImportExcel} />
+                    </label>
                     <button
                         type="button"
                         onClick={() => { setPreviewSectionId(0); setPreviewHistory([]); setPreviewAnswers({}); setIsPreviewOpen(true); }}
@@ -656,9 +716,18 @@ export default function FormEdit({ form, machines = [], conditionRefs = [] }: Pr
                                 <span className="text-[10px] font-mono text-slate-400">{data.metadata.form_code}</span>
                             )}
                         </div>
-                        <span className="text-[11px] font-semibold text-slate-400">
-                            {data.sections.length} Bagian &bull; {totalQuestions} Pertanyaan
-                        </span>
+                        <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-semibold text-slate-400">
+                                {data.sections.length} Bagian &bull; {totalQuestions} Pertanyaan
+                            </span>
+                            <button
+                                type="button"
+                                onClick={toggleCollapseAll}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] font-semibold border border-slate-200 cursor-pointer"
+                            >
+                                {allCollapsed ? <><ChevronDown className="w-3.5 h-3.5" /> Buka Semua</> : <><ChevronUp className="w-3.5 h-3.5" /> Lipat Semua</>}
+                            </button>
+                        </div>
                     </div>
                     <input
                         type="text"

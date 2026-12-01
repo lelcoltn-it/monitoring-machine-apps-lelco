@@ -290,6 +290,13 @@ export default function FormCreate({ machines = [], defaultType = 'INSPECTION', 
         setCollapsedSections(prev => ({ ...prev, [sIndex]: !prev[sIndex] }));
     };
 
+    const allCollapsed = data.sections.length > 0 && data.sections.every((_, i) => collapsedSections[i]);
+    const toggleCollapseAll = () => {
+        const next: Record<number, boolean> = {};
+        data.sections.forEach((_, i) => { next[i] = !allCollapsed; });
+        setCollapsedSections(next);
+    };
+
     const totalQuestions = data.sections.reduce((acc, sec) => acc + sec.questions.length, 0);
 
     const formTypeLabelMap: Record<string, string> = {
@@ -596,9 +603,18 @@ export default function FormCreate({ machines = [], defaultType = 'INSPECTION', 
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
                             {formTypeLabelMap[data.metadata.form_type] || data.metadata.form_type}
                         </span>
-                        <span className="text-[11px] font-semibold text-slate-400">
-                            {data.sections.length} Bagian &bull; {totalQuestions} Pertanyaan
-                        </span>
+                        <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-semibold text-slate-400">
+                                {data.sections.length} Bagian &bull; {totalQuestions} Pertanyaan
+                            </span>
+                            <button
+                                type="button"
+                                onClick={toggleCollapseAll}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] font-semibold border border-slate-200 cursor-pointer"
+                            >
+                                {allCollapsed ? <><ChevronDown className="w-3.5 h-3.5" /> Buka Semua</> : <><ChevronUp className="w-3.5 h-3.5" /> Lipat Semua</>}
+                            </button>
+                        </div>
                     </div>
                     <input
                         type="text"
