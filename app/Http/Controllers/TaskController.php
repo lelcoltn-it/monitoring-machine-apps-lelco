@@ -886,7 +886,7 @@
                     'task_code'            => 'TSK-' . strtoupper(uniqid()),
                     'idempotency_key'      => $idempotencyKey,
                     'due_date'             => $dueDate->format('Y-m-d'),
-                    'end_date'             => $dueDate->copy()->addDays($windowDays)->format('Y-m-d'),
+                    'end_date'             => $dueDate->copy()->addDays($windowDays - 1)->format('Y-m-d'),
                     'status'               => 'UPCOMING',
                     'assigned_user_id'     => null,
                     'origin_type'          => 'CONDITION',

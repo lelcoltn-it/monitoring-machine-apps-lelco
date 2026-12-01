@@ -95,7 +95,7 @@ class GenerateScheduledTasks extends Command
                        'schedule_id'      => $schedule->id,
                        'task_code'        => 'TSK-' . strtoupper(uniqid()),
                        'due_date'         => $dueDateStr,
-                       'end_date'         => $targetDate->copy()->addDays($windowDays)->format('Y-m-d'),
+                       'end_date'         => $targetDate->copy()->addDays($windowDays - 1)->format('Y-m-d'),
                        'status'           => $targetDate->isToday() ? 'DUE' : 'UPCOMING',
                        'assigned_user_id' => null,
                    ]);
