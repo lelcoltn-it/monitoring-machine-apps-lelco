@@ -405,7 +405,9 @@ export default function InspectionForm({ tasks }: InspectionsFormProps) {
     const renderSectionItem = (sec: any, index: number) => {
         const isActive = currentSectionIndex === index;
         const isSkipped = skippedSectionIds.includes(String(sec.id));
-        const isDone = index < currentSectionIndex;
+        // Selesai = sudah dilewati di posisi sekarang ATAU pernah diselesaikan (maxCompletedIndex),
+        // supaya mundur ke section awal tidak membuat section berikutnya tampil "Belum dimulai".
+        const isDone = !isActive && (index < currentSectionIndex || index <= maxCompletedIndex);
         const isLocked = !isActive && !isDone && !isSkipped && index > currentSectionIndex  && index > maxCompletedIndex;
         
         // Section yang di-skip tidak bisa diklik
