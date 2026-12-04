@@ -90,6 +90,8 @@ export default function Dashboard({
                 return 'bg-blue-100 text-blue-800 border-blue-200';
             case 'INACTIVE':
                 return 'bg-slate-200 text-slate-700 border-slate-300';
+            case 'STANDBY':
+                return 'bg-yellow-100 text-yellow-800 border-yellow-200';
             default:
                 return 'bg-slate-100 text-slate-700 border-slate-200';
         }
@@ -104,6 +106,7 @@ export default function Dashboard({
             case 'WAITING_VENDOR': return 'bg-purple-500';
             case 'WAITING_VERIFICATION': return 'bg-sky-500';
             case 'INACTIVE': return 'bg-slate-400';
+            case 'STANDBY': return 'bg-yellow-500';
             default: return 'bg-slate-400';
         }
     };
@@ -118,6 +121,7 @@ export default function Dashboard({
             case 'WAITING_VENDOR': return 'border-purple-200 bg-purple-50/70 text-purple-900';
             case 'WAITING_VERIFICATION': return 'border-sky-200 bg-sky-50/70 text-sky-900';
             case 'INACTIVE': return 'border-slate-300 bg-slate-100/80 text-slate-800';
+            case 'STANDBY': return 'border-yellow-200 bg-yellow-50/70 text-yellow-900';
             default: return 'border-slate-200 bg-slate-50/50 text-slate-800';
         }
     };
@@ -126,6 +130,7 @@ export default function Dashboard({
     const operatorKpiCards = [
         { label: 'Total Mesin', value: summary?.totalMachines ?? 0, sub: 'Mesin aktif' },
         { label: 'Running', value: summary?.running ?? 0, sub: 'Saat ini' },
+        { label: 'Standby', value: summary?.standby ?? 0, sub: 'Tidak beroperasi' },
         { label: 'Down', value: summary?.down ?? 0, sub: 'Breakdown' },
         { label: 'Under Repair', value: summary?.underRepair ?? 0, sub: 'Corrective' },
         { label: 'Open Breakdown', value: summary?.openBreakdown ?? 0, sub: 'Ticket aktif' },
@@ -603,7 +608,7 @@ export default function Dashboard({
             ) : (
                 <>
                     {/* KPI Cards Grid: Operator / Teknisi */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 mb-6">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-3 mb-6">
                         {operatorKpiCards.map((card, idx) => (
                             <div key={idx} className="bg-white border border-slate-200 rounded-2xl p-3 shadow-sm hover:shadow-md transition-shadow">
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">{card.label}</span>

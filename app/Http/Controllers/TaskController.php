@@ -18,6 +18,7 @@
     use App\Models\TaskSubmission;
     use App\Models\ScheduleCondition;
     use App\Models\BreakdownTicket;
+    use App\Enums\MachineStatus;
     use Carbon\Carbon;
     use Illuminate\Database\UniqueConstraintViolationException;
 
@@ -446,6 +447,25 @@
         if (!is_null($task->assigned_user_id) && $task->assigned_user_id !== $userId) {
             return redirect()->route('tasks.index')
                 ->with('error', 'Task ini sedang dikerjakan atau sudah di-assign ke teknisi lain.');
+        }
+
+        // Sebelum mulai mengisi, operator wajib memilih kondisi mesin (Standby / Running).
+        // Ditaruh sebelum task ditandai IN_PROGRESS, supaya memilih Standby tidak memulai task.
+        if (! session()->has(self::conditionSessionKey($task->id))) {
+            return Inertia::render('tasks/machine-condition', [
+                'task' => [
+                    'id'        => $task->id,
+                    'task_code' => $task->task_code,
+                    'formTitle' => $task->form?->form_title,
+                ],
+                'machine' => $machine ? [
+                    'machine_code'   => $machine->machine_code,
+                    'machine_name'   => $machine->machine_name,
+                    'location'       => $machine->location,
+                    'machine_status' => $machine->machine_status?->value,
+                ] : null,
+                'canStandby' => $machine ? self::canSwitchToStandby($machine) : false,
+            ]);
         }
 
         if (is_null($task->assigned_user_id)) {
@@ -1162,6 +1182,71 @@
         ], 404);
     }
 
+
+    /** Status mesin yang boleh diubah operator menjadi STANDBY (bukan yang sedang ditangani breakdown). */
+    private const STANDBY_ALLOWED_FROM = [
+        MachineStatus::RUNNING,
+        MachineStatus::STANDBY,
+        MachineStatus::INACTIVE,
+    ];
+
+    private static function conditionSessionKey(int $taskId): string
+    {
+        return "task_machine_condition_confirmed.{$taskId}";
+    }
+
+    private static function canSwitchToStandby(Machine $machine): bool
+    {
+        return $machine->machine_status === null
+            || in_array($machine->machine_status, self::STANDBY_ALLOWED_FROM, true);
+    }
+
+    /**
+     * Pilihan kondisi mesin setelah scan QR, sebelum form inspeksi dibuka.
+     * STANDBY: status mesin jadi STANDBY dan form tidak dibuka.
+     * RUNNING: mesin STANDBY dikembalikan ke RUNNING, lalu lanjut ke form.
+     */
+    public function setMachineCondition(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'condition' => 'required|in:STANDBY,RUNNING',
+        ]);
+
+        $task = Task::with('machine')->findOrFail($id);
+        $machine = $task->machine;
+
+        if (! $machine) {
+            return redirect()->route('tasks.index')->with('error', 'Task ini tidak terhubung ke mesin.');
+        }
+
+        if (! $machine->canBeWorkedBy($request->user())) {
+            return redirect()->route('tasks.index')->with('error', $this->picDeniedMessage($machine));
+        }
+
+        if ($task->status === 'COMPLETED') {
+            return redirect()->route('tasks.index')->with('error', 'Task ini sudah selesai dikerjakan.');
+        }
+
+        if ($validated['condition'] === 'STANDBY') {
+            if (! self::canSwitchToStandby($machine)) {
+                return back()->with('error', "Mesin {$machine->machine_code} sedang dalam penanganan breakdown ({$machine->machine_status->value}), status tidak bisa diubah ke Standby.");
+            }
+
+            $machine->update(['machine_status' => MachineStatus::STANDBY]);
+
+            return redirect()->route('dashboard')
+                ->with('success', "Mesin {$machine->machine_name} ({$machine->machine_code}) ditandai STANDBY. Form inspeksi tidak dibuka.");
+        }
+
+        // RUNNING: kembalikan mesin yang tadinya STANDBY; status breakdown tidak disentuh.
+        if ($machine->machine_status === MachineStatus::STANDBY) {
+            $machine->update(['machine_status' => MachineStatus::RUNNING]);
+        }
+
+        session()->put(self::conditionSessionKey($task->id), true);
+
+        return redirect()->route('tasks.show', $task->id);
+    }
 
     public function apiFindTaskByMachine(Request $request, $code)
     {

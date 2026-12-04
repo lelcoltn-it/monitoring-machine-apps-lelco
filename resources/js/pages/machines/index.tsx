@@ -23,7 +23,7 @@ interface MachineItem {
     area?: string;
     location: string;
     criticality: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-    status: 'RUNNING' | 'DOWN' | 'UNDER_REPAIR' | 'WAITING_SPAREPART' | 'WAITING_L3' | 'WAITING_VENDOR' | 'WAITING_VERIFICATION' | 'PLANNED_MAINTENANCE' | 'INACTIVE';
+    status: 'RUNNING' | 'STANDBY' | 'DOWN' | 'UNDER_REPAIR' | 'WAITING_SPAREPART' | 'WAITING_L3' | 'WAITING_VENDOR' | 'WAITING_VERIFICATION' | 'PLANNED_MAINTENANCE' | 'INACTIVE';
     activeStatus: boolean;
 }
 
@@ -141,6 +141,8 @@ export default function MachineIndex({ machines }: MachineIndexProps) {
                 return 'bg-rose-100 text-rose-800 border-rose-200';
             case 'RUNNING':
                 return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+            case 'STANDBY':
+                return 'bg-yellow-100 text-yellow-800 border-yellow-200';
             case 'UNDER_REPAIR':
                 return 'bg-amber-100 text-amber-800 border-amber-200';
             case 'WAITING_SPAREPART':
@@ -162,6 +164,7 @@ export default function MachineIndex({ machines }: MachineIndexProps) {
     const getStatusLabel = (status: string) => {
         switch (status) {
             case 'RUNNING': return 'Running';
+            case 'STANDBY': return 'Standby';
             case 'DOWN': return 'Down';
             case 'UNDER_REPAIR': return 'Under Repair';
             case 'WAITING_SPAREPART': return 'Waiting Sparepart';
@@ -176,6 +179,7 @@ export default function MachineIndex({ machines }: MachineIndexProps) {
     const statusCounts = {
         ALL: allMachines.length,
         RUNNING: allMachines.filter(m => m.status === 'RUNNING').length,
+        STANDBY: allMachines.filter(m => m.status === 'STANDBY').length,
         DOWN: allMachines.filter(m => m.status === 'DOWN').length,
         UNDER_REPAIR: allMachines.filter(m => m.status === 'UNDER_REPAIR').length,
         WAITING_SPAREPART: allMachines.filter(m => m.status === 'WAITING_SPAREPART').length,

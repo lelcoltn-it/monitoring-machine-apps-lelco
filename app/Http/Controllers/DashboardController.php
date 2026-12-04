@@ -62,6 +62,7 @@ class DashboardController extends Controller
         $summary = [
             'totalMachines' => (clone $activeMachines)->count(),
             'running' => (clone $activeMachines)->where('machine_status', MachineStatus::RUNNING->value)->count(),
+            'standby' => (clone $activeMachines)->where('machine_status', MachineStatus::STANDBY->value)->count(),
             'down' => (clone $activeMachines)->where('machine_status', MachineStatus::DOWN->value)->count(),
             'underRepair' => (clone $activeMachines)->whereIn('machine_status', [
                 MachineStatus::UNDER_REPAIR->value,
@@ -187,13 +188,14 @@ class DashboardController extends Controller
                 ->values()
             : collect();
 
-        // 6. Distribusi Status Mesin (7 status operasional utama)
+        // 6. Distribusi Status Mesin (8 status operasional utama)
         $rawStatusCounts = Machine::selectRaw('machine_status, count(*) as count')
             ->groupBy('machine_status')
             ->pluck('count', 'machine_status');
 
         $statusCounts = collect([
             MachineStatus::RUNNING,
+            MachineStatus::STANDBY,
             MachineStatus::DOWN,
             MachineStatus::UNDER_REPAIR,
             MachineStatus::WAITING_SPAREPART,

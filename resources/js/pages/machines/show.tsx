@@ -38,7 +38,7 @@ export interface MachineDetail {
     picDepartment?: string;
     commissionDate?: string;
     criticality: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-    status: 'RUNNING' | 'DOWN' | 'UNDER_REPAIR' | 'WAITING_SPAREPART' | 'WAITING_VENDOR' | 'WAITING_VERIFICATION' | 'INACTIVE';
+    status: 'RUNNING' | 'STANDBY' | 'DOWN' | 'UNDER_REPAIR' | 'WAITING_SPAREPART' | 'WAITING_VENDOR' | 'WAITING_VERIFICATION' | 'INACTIVE';
     isActive: boolean;
     specifications?: Record<string, any>;
 }
@@ -278,6 +278,8 @@ export default function MachineShow({
         switch (status) {
             case 'RUNNING':
                 return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+            case 'STANDBY':
+                return 'bg-yellow-100 text-yellow-800 border-yellow-200';
             case 'DOWN':
                 return 'bg-rose-100 text-rose-800 border-rose-200';
             case 'UNDER_REPAIR':

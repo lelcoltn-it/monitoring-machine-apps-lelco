@@ -35,6 +35,7 @@ Route::middleware(['auth', 'CheckUserStatus', 'role:ADMIN,OPERATOR,MAINTENANCE,S
     Route::get('/inspection-form/{id}', [TaskController::class, 'show'])->name('tasks.show');
     Route::post('/inspection-form/upload-temp', [TaskController::class, 'uploadTempFile']);
     Route::post('/inspection-form/remove-file', [TaskController::class, 'removeFile']);
+    Route::post('/inspection-form/{id}/machine-condition', [TaskController::class, 'setMachineCondition'])->name('tasks.machine-condition');
     Route::post('/inspection-form/{id}/draft', [TaskController::class, 'saveDraft']);
     Route::post('/inspection-form/{id}/submit', [TaskController::class, 'submit']);
 
