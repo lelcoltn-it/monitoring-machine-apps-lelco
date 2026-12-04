@@ -23,6 +23,7 @@ export default function BreakdownReportForm({ form, machine, onClose }: Breakdow
             extraData={{ machine_id: machine.id, form_id: form.id }}
             submitLabel="Kirim Laporan Breakdown"
             tone="rose"
+            askMachineCondition
             onClose={onClose}
         />
     );

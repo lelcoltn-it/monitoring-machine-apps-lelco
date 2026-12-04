@@ -92,6 +92,10 @@ export default function Dashboard({
                 return 'bg-slate-200 text-slate-700 border-slate-300';
             case 'STANDBY':
                 return 'bg-yellow-100 text-yellow-800 border-yellow-200';
+            case 'OVERHAUL':
+                return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+            case 'RUSAK':
+                return 'bg-rose-100 text-rose-800 border-rose-200';
             default:
                 return 'bg-slate-100 text-slate-700 border-slate-200';
         }
@@ -107,6 +111,8 @@ export default function Dashboard({
             case 'WAITING_VERIFICATION': return 'bg-sky-500';
             case 'INACTIVE': return 'bg-slate-400';
             case 'STANDBY': return 'bg-yellow-500';
+            case 'OVERHAUL': return 'bg-indigo-500';
+            case 'RUSAK': return 'bg-rose-500';
             default: return 'bg-slate-400';
         }
     };
@@ -122,6 +128,8 @@ export default function Dashboard({
             case 'WAITING_VERIFICATION': return 'border-sky-200 bg-sky-50/70 text-sky-900';
             case 'INACTIVE': return 'border-slate-300 bg-slate-100/80 text-slate-800';
             case 'STANDBY': return 'border-yellow-200 bg-yellow-50/70 text-yellow-900';
+            case 'OVERHAUL': return 'border-indigo-200 bg-indigo-50/70 text-indigo-900';
+            case 'RUSAK': return 'border-rose-200 bg-rose-50/70 text-rose-900';
             default: return 'border-slate-200 bg-slate-50/50 text-slate-800';
         }
     };
@@ -131,8 +139,8 @@ export default function Dashboard({
         { label: 'Total Mesin', value: summary?.totalMachines ?? 0, sub: 'Mesin aktif' },
         { label: 'Running', value: summary?.running ?? 0, sub: 'Saat ini' },
         { label: 'Standby', value: summary?.standby ?? 0, sub: 'Tidak beroperasi' },
-        { label: 'Down', value: summary?.down ?? 0, sub: 'Breakdown' },
-        { label: 'Under Repair', value: summary?.underRepair ?? 0, sub: 'Corrective' },
+        { label: 'Overhaul', value: summary?.overhaul ?? 0, sub: 'Tidak dijadwalkan' },
+        { label: 'Rusak', value: summary?.rusak ?? 0, sub: 'Tidak dijadwalkan' },
         { label: 'Open Breakdown', value: summary?.openBreakdown ?? 0, sub: 'Ticket aktif' },
         { label: 'Inspection Due', value: summary?.inspectionDueToday ?? 0, sub: 'Hari ini' },
         { label: 'Overdue', value: summary?.inspectionOverdue ?? 0, sub: 'Preventive' },
@@ -206,7 +214,7 @@ export default function Dashboard({
                     Lihat Mesin &rarr;
                 </Link>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {statusCounts && Object.keys(statusCounts).length > 0 ? (
                     Object.entries(statusCounts).map(([status, count]) => {
                         const total = Number(count || 0);

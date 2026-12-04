@@ -1,8 +1,21 @@
 import React, { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { CheckCircle2 } from 'lucide-react';
 import AppLayout from '../../layouts/app-layout';
 import TicketFormModal, { TicketFormContext } from '../../components/ticket-form-modal';
+import { MachineConditionDialog } from '../../components/machine-condition-picker';
+import type { MachineCondition } from '../../lib/machine-condition';
+
+/** Aksi pipeline yang menunggu operator memilih kondisi mesin. */
+type PendingAction =
+  | { kind: 'acknowledge'; ticketCode: string; machineName: string }
+  | { kind: 'status'; ticketCode: string; machineName: string; status: string }
+  | { kind: 'verify'; ticketCode: string; machineName: string };
+
+const STATUS_ACTION_LABEL: Record<string, string> = {
+  IN_PROGRESS: 'Lanjutkan Repair',
+  WAITING_SPAREPART: 'Tunggu Sparepart',
+  WAITING_VENDOR: 'Tunggu Vendor',
+};
 
 /** Link foto yang membuka pop up gambar (bukan tab baru). */
 function PhotoLink({ src, label }: { src: string; label: string }) {
@@ -119,18 +132,48 @@ export default function BreakdownIndex({ breakdowns = [] }: BreakdownIndexProps)
   const [selectedStages, setSelectedStages] = useState<BreakdownTicket['pipelineStage'][]>([]);
   const [continueRepair, setContinueRepair] = useState<BreakdownTicket | null>(null);
   const [ticketForm, setTicketForm] = useState<{ ticketCode: string; context: TicketFormContext } | null>(null);
-  const [verifyTarget, setVerifyTarget] = useState<BreakdownTicket | null>(null);
-  const [isVerifying, setIsVerifying] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [actionSubmitting, setActionSubmitting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const handleConfirmVerify = () => {
-    if (!verifyTarget) return;
-    setIsVerifying(true);
-    router.put(`/breakdowns/${verifyTarget.ticket_code}/verify-close`, {}, {
-      preserveScroll: true,
-      onSuccess: () => setVerifyTarget(null),
-      onFinish: () => setIsVerifying(false),
-    });
+  const openAction = (action: PendingAction) => {
+    setActionError(null);
+    setPendingAction(action);
   };
+
+  const runPendingAction = (machineCondition: MachineCondition) => {
+    if (!pendingAction) return;
+
+    const options = {
+      preserveScroll: true,
+      onSuccess: () => setPendingAction(null),
+      onError: (errors: Record<string, string>) =>
+        setActionError(errors.machine_condition ?? Object.values(errors)[0] ?? 'Gagal menyimpan.'),
+      onFinish: () => setActionSubmitting(false),
+    };
+
+    setActionSubmitting(true);
+
+    if (pendingAction.kind === 'acknowledge') {
+      router.post(`/breakdowns/${pendingAction.ticketCode}/acknowledge`, { machine_condition: machineCondition }, options);
+    } else if (pendingAction.kind === 'status') {
+      router.put(
+        `/breakdowns/${pendingAction.ticketCode}/status`,
+        { status: pendingAction.status, machine_condition: machineCondition },
+        options,
+      );
+    } else {
+      router.put(`/breakdowns/${pendingAction.ticketCode}/verify-close`, { machine_condition: machineCondition }, options);
+    }
+  };
+
+  const pendingTitle = !pendingAction
+    ? ''
+    : pendingAction.kind === 'acknowledge'
+      ? 'Terima Tiket'
+      : pendingAction.kind === 'verify'
+        ? 'Verifikasi & Tutup Tiket'
+        : STATUS_ACTION_LABEL[pendingAction.status] ?? 'Ubah Status Tiket';
 
   const toggleStageFilter = (stageKey: BreakdownTicket['pipelineStage']) => {
     if (selectedStages.includes(stageKey)) {
@@ -153,17 +196,11 @@ export default function BreakdownIndex({ breakdowns = [] }: BreakdownIndexProps)
     setTicketForm({ ticketCode, context });
   };
 
-  const handleAcknowledge = (ticketCode: string) => {
-    router.post(`/breakdowns/${ticketCode}/acknowledge`, {}, {
-      preserveScroll: true,
-    });
-  };
+  const handleAcknowledge = (b: BreakdownTicket) =>
+    openAction({ kind: 'acknowledge', ticketCode: b.ticket_code, machineName: b.machine_name });
 
-  const handleUpdateStatus = (ticketCode: string, newStatus: string) => {
-    router.put(`/breakdowns/${ticketCode}/status`, { status: newStatus }, {
-      preserveScroll: true,
-    });
-  };
+  const handleUpdateStatus = (b: BreakdownTicket, newStatus: string) =>
+    openAction({ kind: 'status', ticketCode: b.ticket_code, machineName: b.machine_name, status: newStatus });
 
   const formatDowntime = (minutes: number): string => {
     const m = Math.round(Number(minutes || 0));
@@ -465,7 +502,7 @@ export default function BreakdownIndex({ breakdowns = [] }: BreakdownIndexProps)
       {b.status === 'OPEN' && (
         <button
           type="button"
-          onClick={() => handleAcknowledge(b.ticket_code)}
+          onClick={() => handleAcknowledge(b)}
           className="w-full py-1.5 px-2 text-[11px] font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg text-center transition-colors shadow-xs"
         >
           Terima
@@ -489,14 +526,14 @@ export default function BreakdownIndex({ breakdowns = [] }: BreakdownIndexProps)
     <div className="grid grid-cols-2 gap-1.5">
       <button
         type="button"
-        onClick={() => handleUpdateStatus(b.ticket_code, 'WAITING_SPAREPART')}
+        onClick={() => handleUpdateStatus(b, 'WAITING_SPAREPART')}
         className="py-1.5 px-1 text-[10px] font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 rounded-lg border border-purple-200 text-center transition-colors truncate"
       >
         Tunggu Sparepart
       </button>
       <button
         type="button"
-        onClick={() => handleUpdateStatus(b.ticket_code, 'WAITING_VENDOR')}
+        onClick={() => handleUpdateStatus(b, 'WAITING_VENDOR')}
         className="py-1.5 px-1 text-[10px] font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 rounded-lg border border-purple-200 text-center transition-colors truncate"
       >
         Tunggu Vendor
@@ -517,7 +554,7 @@ export default function BreakdownIndex({ breakdowns = [] }: BreakdownIndexProps)
                         {b.pipelineStage === 'CLOSING & VERIFICATION' && canVerify && (
                           <button
                             type="button"
-                            onClick={() => setVerifyTarget(b)}
+                            onClick={() => openAction({ kind: 'verify', ticketCode: b.ticket_code, machineName: b.machine_name })}
                             className="w-full py-1.5 px-2 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg text-center transition-colors shadow-xs cursor-pointer"
                           >
                             Verifikasi & Selesaikan (Closed)
@@ -536,7 +573,7 @@ export default function BreakdownIndex({ breakdowns = [] }: BreakdownIndexProps)
 
                           <button
                             type="button"
-                            onClick={() => handleUpdateStatus(b.ticket_code, 'IN_PROGRESS')}
+                            onClick={() => handleUpdateStatus(b, 'IN_PROGRESS')}
                             className="flex-1 py-1.5 px-2 text-[11px] font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg text-center transition-colors"
                           >
                             Lanjutkan Repair
@@ -557,43 +594,16 @@ export default function BreakdownIndex({ breakdowns = [] }: BreakdownIndexProps)
         })}
       </div>
 
-      {verifyTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-100 p-6 space-y-5 text-center">
-            <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-2xl mx-auto flex items-center justify-center shadow-inner">
-              <CheckCircle2 className="w-7 h-7" />
-            </div>
-
-            <div className="space-y-1.5">
-              <h3 className="text-base font-extrabold text-slate-900">Verifikasi &amp; Tutup Tiket?</h3>
-              <p className="text-xs text-slate-500 leading-relaxed px-2">
-                Tiket <strong className="font-mono text-slate-800">{verifyTarget.ticket_code}</strong> pada mesin{' '}
-                <strong className="text-slate-800">{verifyTarget.machine_name}</strong> akan ditutup (
-                <strong className="text-emerald-700">CLOSED</strong>) dan status mesin dikembalikan menjadi{' '}
-                <strong className="text-emerald-700">RUNNING</strong>.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <button
-                type="button"
-                disabled={isVerifying}
-                onClick={() => setVerifyTarget(null)}
-                className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={isVerifying}
-                onClick={handleConfirmVerify}
-                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors shadow-sm cursor-pointer disabled:opacity-50"
-              >
-                {isVerifying ? 'Memverifikasi...' : 'Ya, Verifikasi'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {pendingAction && (
+        <MachineConditionDialog
+          title={pendingTitle}
+          description={`Tiket ${pendingAction.ticketCode} - ${pendingAction.machineName}. Pilih kondisi mesin saat ini, status mesin akan diperbarui.`}
+          confirmLabel={pendingAction.kind === 'verify' ? 'Ya, Verifikasi' : 'Simpan'}
+          submitting={actionSubmitting}
+          error={actionError}
+          onConfirm={runPendingAction}
+          onClose={() => setPendingAction(null)}
+        />
       )}
 
       {ticketForm && (

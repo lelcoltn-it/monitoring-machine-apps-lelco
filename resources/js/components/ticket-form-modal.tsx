@@ -148,6 +148,7 @@ export default function TicketFormModal({ ticketCode, context, onClose }: Ticket
             submitLabel={config.submitLabel}
             tone={config.tone}
             initialAnswers={initialAnswers}
+            askMachineCondition
             onClose={onClose}
         />
     );

@@ -38,7 +38,7 @@ export interface MachineDetail {
     picDepartment?: string;
     commissionDate?: string;
     criticality: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-    status: 'RUNNING' | 'STANDBY' | 'DOWN' | 'UNDER_REPAIR' | 'WAITING_SPAREPART' | 'WAITING_VENDOR' | 'WAITING_VERIFICATION' | 'INACTIVE';
+    status: 'RUNNING' | 'OVERHAUL' | 'STANDBY' | 'RUSAK';
     isActive: boolean;
     specifications?: Record<string, any>;
 }
@@ -280,18 +280,10 @@ export default function MachineShow({
                 return 'bg-emerald-100 text-emerald-800 border-emerald-200';
             case 'STANDBY':
                 return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-            case 'DOWN':
-                return 'bg-rose-100 text-rose-800 border-rose-200';
-            case 'UNDER_REPAIR':
-                return 'bg-amber-100 text-amber-800 border-amber-200';
-            case 'WAITING_SPAREPART':
+            case 'OVERHAUL':
                 return 'bg-indigo-100 text-indigo-800 border-indigo-200';
-            case 'WAITING_VENDOR':
-                return 'bg-purple-100 text-purple-800 border-purple-200';
-            case 'WAITING_VERIFICATION':
-                return 'bg-sky-100 text-sky-800 border-sky-200';
-            case 'INACTIVE':
-                return 'bg-slate-200 text-slate-700 border-slate-300';
+            case 'RUSAK':
+                return 'bg-rose-100 text-rose-800 border-rose-200';
             default:
                 return 'bg-slate-100 text-slate-700 border-slate-200';
         }

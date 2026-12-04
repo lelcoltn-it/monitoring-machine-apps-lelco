@@ -319,7 +319,7 @@ class MachineController extends Controller
             'area'               => 'nullable|string',
             'location'           => 'required|string',
             'commission_date'    => 'nullable|date',
-            'status'             => 'nullable|string',
+            'status'             => ['nullable', \Illuminate\Validation\Rule::in(\App\Enums\MachineStatus::values())],
 
             'specifications'         => 'nullable|array',
             'specifications.*.key'   => 'nullable|string',
@@ -456,7 +456,7 @@ class MachineController extends Controller
             'area'               => 'nullable|string',
             'location'           => 'required|string',
             'commission_date'    => 'nullable|date',
-            'status'             => 'nullable|string',
+            'status'             => ['nullable', \Illuminate\Validation\Rule::in(\App\Enums\MachineStatus::values())],
 
             'specifications'         => 'nullable|array',
             'specifications.*.key'   => 'nullable|string',

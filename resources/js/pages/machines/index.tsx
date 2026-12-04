@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Head, Link, usePage, router } from '@inertiajs/react';
 import AppLayout from '@/layouts/app-layout';
 import { Edit3, Trash2, Eye, AlertTriangle, X, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { MACHINE_CONDITIONS, machineConditionLabel, machineConditionMeta, type MachineCondition } from '@/lib/machine-condition';
 
 interface User {
     id: number;
@@ -23,7 +24,7 @@ interface MachineItem {
     area?: string;
     location: string;
     criticality: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-    status: 'RUNNING' | 'STANDBY' | 'DOWN' | 'UNDER_REPAIR' | 'WAITING_SPAREPART' | 'WAITING_L3' | 'WAITING_VENDOR' | 'WAITING_VERIFICATION' | 'PLANNED_MAINTENANCE' | 'INACTIVE';
+    status: MachineCondition;
     activeStatus: boolean;
 }
 
@@ -135,57 +136,17 @@ export default function MachineIndex({ machines }: MachineIndexProps) {
     };
 
     // Badge helpers
-    const getStatusBadge = (status: MachineItem['status']) => {
-        switch (status) {
-            case 'DOWN':
-                return 'bg-rose-100 text-rose-800 border-rose-200';
-            case 'RUNNING':
-                return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-            case 'STANDBY':
-                return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-            case 'UNDER_REPAIR':
-                return 'bg-amber-100 text-amber-800 border-amber-200';
-            case 'WAITING_SPAREPART':
-                return 'bg-indigo-100 text-indigo-800 border-indigo-200';
-            case 'WAITING_L3':
-                return 'bg-pink-100 text-pink-800 border-pink-200';
-            case 'WAITING_VENDOR':
-                return 'bg-purple-100 text-purple-800 border-purple-200';
-            case 'WAITING_VERIFICATION':
-                return 'bg-sky-100 text-sky-800 border-sky-200';
-            case 'PLANNED_MAINTENANCE':
-                return 'bg-blue-100 text-blue-800 border-blue-200';
-            case 'INACTIVE':
-                return 'bg-slate-200 text-slate-700 border-slate-300';
-        }
-    };
+    const getStatusBadge = (status: MachineItem['status']) =>
+        machineConditionMeta(status)?.badge ?? 'bg-slate-100 text-slate-700 border-slate-200';
 
-
-    const getStatusLabel = (status: string) => {
-        switch (status) {
-            case 'RUNNING': return 'Running';
-            case 'STANDBY': return 'Standby';
-            case 'DOWN': return 'Down';
-            case 'UNDER_REPAIR': return 'Under Repair';
-            case 'WAITING_SPAREPART': return 'Waiting Sparepart';
-            case 'WAITING_VENDOR': return 'Waiting Vendor';
-            case 'WAITING_VERIFICATION': return 'Waiting Verification';
-            case 'INACTIVE': return 'Inactive';
-            default: return status.replace(/_/g, ' ');
-        }
-    };
+    const getStatusLabel = (status: string) => machineConditionLabel(status);
 
     // Summary counts
-    const statusCounts = {
+    const statusCounts: Record<string, number> = {
         ALL: allMachines.length,
-        RUNNING: allMachines.filter(m => m.status === 'RUNNING').length,
-        STANDBY: allMachines.filter(m => m.status === 'STANDBY').length,
-        DOWN: allMachines.filter(m => m.status === 'DOWN').length,
-        UNDER_REPAIR: allMachines.filter(m => m.status === 'UNDER_REPAIR').length,
-        WAITING_SPAREPART: allMachines.filter(m => m.status === 'WAITING_SPAREPART').length,
-        WAITING_VENDOR: allMachines.filter(m => m.status === 'WAITING_VENDOR').length,
-        WAITING_VERIFICATION: allMachines.filter(m => m.status === 'WAITING_VERIFICATION').length,
-        INACTIVE: allMachines.filter(m => m.status === 'INACTIVE').length,
+        ...Object.fromEntries(
+            MACHINE_CONDITIONS.map((c) => [c.value, allMachines.filter((m) => m.status === c.value).length]),
+        ),
     };
     
     return (

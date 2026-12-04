@@ -449,8 +449,8 @@
                 ->with('error', 'Task ini sedang dikerjakan atau sudah di-assign ke teknisi lain.');
         }
 
-        // Sebelum mulai mengisi, operator wajib memilih kondisi mesin (Standby / Running).
-        // Ditaruh sebelum task ditandai IN_PROGRESS, supaya memilih Standby tidak memulai task.
+        // Sebelum mulai mengisi, operator wajib memilih kondisi mesin. Hanya RUNNING yang lanjut ke form.
+        // Ditaruh sebelum task ditandai IN_PROGRESS, supaya memilih kondisi lain tidak memulai task.
         if (! session()->has(self::conditionSessionKey($task->id))) {
             return Inertia::render('tasks/machine-condition', [
                 'task' => [
@@ -464,7 +464,6 @@
                     'location'       => $machine->location,
                     'machine_status' => $machine->machine_status?->value,
                 ] : null,
-                'canStandby' => $machine ? self::canSwitchToStandby($machine) : false,
             ]);
         }
 
@@ -566,6 +565,8 @@
 
             // 2. Validasi input dasar dari frontend
             $validated = $request->validate([
+                // Operator memilih kondisi mesin lagi saat mengirim form.
+                'machine_condition' => ['required', \Illuminate\Validation\Rule::in(MachineStatus::values())],
                 'answers' => 'nullable|array',
                 'answers.*.value' => 'nullable',
                 'answers.*.note' => 'nullable|string',
@@ -690,6 +691,8 @@
                         'submitted_at'    => now(),
                     ]
                 );
+
+                $task->machine?->update(['machine_status' => $validated['machine_condition']]);
                 // 6. Kumpulkan semua item abnormal dari enterprise snapshot
                 $abnormalItems = [];
 
@@ -1183,33 +1186,20 @@
     }
 
 
-    /** Status mesin yang boleh diubah operator menjadi STANDBY (bukan yang sedang ditangani breakdown). */
-    private const STANDBY_ALLOWED_FROM = [
-        MachineStatus::RUNNING,
-        MachineStatus::STANDBY,
-        MachineStatus::INACTIVE,
-    ];
-
     private static function conditionSessionKey(int $taskId): string
     {
         return "task_machine_condition_confirmed.{$taskId}";
     }
 
-    private static function canSwitchToStandby(Machine $machine): bool
-    {
-        return $machine->machine_status === null
-            || in_array($machine->machine_status, self::STANDBY_ALLOWED_FROM, true);
-    }
-
     /**
      * Pilihan kondisi mesin setelah scan QR, sebelum form inspeksi dibuka.
-     * STANDBY: status mesin jadi STANDBY dan form tidak dibuka.
-     * RUNNING: mesin STANDBY dikembalikan ke RUNNING, lalu lanjut ke form.
+     * Status mesin langsung diubah ke pilihan operator. Hanya RUNNING yang lanjut ke form;
+     * OVERHAUL / STANDBY / RUSAK kembali ke dashboard tanpa memulai task.
      */
     public function setMachineCondition(Request $request, $id)
     {
         $validated = $request->validate([
-            'condition' => 'required|in:STANDBY,RUNNING',
+            'condition' => ['required', \Illuminate\Validation\Rule::in(MachineStatus::values())],
         ]);
 
         $task = Task::with('machine')->findOrFail($id);
@@ -1227,20 +1217,12 @@
             return redirect()->route('tasks.index')->with('error', 'Task ini sudah selesai dikerjakan.');
         }
 
-        if ($validated['condition'] === 'STANDBY') {
-            if (! self::canSwitchToStandby($machine)) {
-                return back()->with('error', "Mesin {$machine->machine_code} sedang dalam penanganan breakdown ({$machine->machine_status->value}), status tidak bisa diubah ke Standby.");
-            }
+        $condition = MachineStatus::from($validated['condition']);
+        $machine->update(['machine_status' => $condition]);
 
-            $machine->update(['machine_status' => MachineStatus::STANDBY]);
-
+        if ($condition !== MachineStatus::RUNNING) {
             return redirect()->route('dashboard')
-                ->with('success', "Mesin {$machine->machine_name} ({$machine->machine_code}) ditandai STANDBY. Form inspeksi tidak dibuka.");
-        }
-
-        // RUNNING: kembalikan mesin yang tadinya STANDBY; status breakdown tidak disentuh.
-        if ($machine->machine_status === MachineStatus::STANDBY) {
-            $machine->update(['machine_status' => MachineStatus::RUNNING]);
+                ->with('success', "Mesin {$machine->machine_name} ({$machine->machine_code}) ditandai {$condition->label()}. Form inspeksi tidak dibuka.");
         }
 
         session()->put(self::conditionSessionKey($task->id), true);

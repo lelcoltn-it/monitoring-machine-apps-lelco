@@ -63,13 +63,8 @@ class DashboardController extends Controller
             'totalMachines' => (clone $activeMachines)->count(),
             'running' => (clone $activeMachines)->where('machine_status', MachineStatus::RUNNING->value)->count(),
             'standby' => (clone $activeMachines)->where('machine_status', MachineStatus::STANDBY->value)->count(),
-            'down' => (clone $activeMachines)->where('machine_status', MachineStatus::DOWN->value)->count(),
-            'underRepair' => (clone $activeMachines)->whereIn('machine_status', [
-                MachineStatus::UNDER_REPAIR->value,
-                MachineStatus::WAITING_SPAREPART->value,
-                MachineStatus::WAITING_VENDOR->value,
-                MachineStatus::WAITING_VERIFICATION->value,
-            ])->count(),
+            'overhaul' => (clone $activeMachines)->where('machine_status', MachineStatus::OVERHAUL->value)->count(),
+            'rusak' => (clone $activeMachines)->where('machine_status', MachineStatus::RUSAK->value)->count(),
             'openBreakdown' => $breakdownQuery->count(),
             'inspectionDueToday' => (clone $taskBaseQuery)->where('status', '!=', 'COMPLETED')
                 ->whereDate('due_date', $today)
@@ -188,21 +183,12 @@ class DashboardController extends Controller
                 ->values()
             : collect();
 
-        // 6. Distribusi Status Mesin (8 status operasional utama)
+        // 6. Distribusi Status Mesin (4 kondisi operasional)
         $rawStatusCounts = Machine::selectRaw('machine_status, count(*) as count')
             ->groupBy('machine_status')
             ->pluck('count', 'machine_status');
 
-        $statusCounts = collect([
-            MachineStatus::RUNNING,
-            MachineStatus::STANDBY,
-            MachineStatus::DOWN,
-            MachineStatus::UNDER_REPAIR,
-            MachineStatus::WAITING_SPAREPART,
-            MachineStatus::WAITING_VENDOR,
-            MachineStatus::WAITING_VERIFICATION,
-            MachineStatus::INACTIVE,
-        ])->mapWithKeys(fn (MachineStatus $case) => [
+        $statusCounts = collect(MachineStatus::cases())->mapWithKeys(fn (MachineStatus $case) => [
             $case->value => (int) ($rawStatusCounts[$case->value] ?? 0),
         ]);
 

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import AppLayout from '../../layouts/app-layout';
 import { formatMinutes } from '@/lib/utils';
+import { MachineConditionDialog } from '@/components/machine-condition-picker';
+import type { MachineCondition } from '@/lib/machine-condition';
 import {
     ArrowLeft,
     Camera,
@@ -124,15 +126,18 @@ export default function BreakdownTicketDetail({ ticket, machine, people, timelin
     const [zoom, setZoom] = useState<string | null>(null);
     const [showVerifyModal, setShowVerifyModal] = useState(false);
     const [isVerifying, setIsVerifying] = useState(false);
+    const [verifyError, setVerifyError] = useState<string | null>(null);
 
     const userRole = (usePage<any>().props?.auth?.user?.role || '').toUpperCase();
     const canVerify = (userRole === 'ADMIN' || userRole === 'SUPERVISOR') && ticket.status === 'READY_FOR_CLOSING';
 
-    const handleVerifyClose = () => {
+    const handleVerifyClose = (machineCondition: MachineCondition) => {
         setIsVerifying(true);
-        router.put(`/breakdowns/${ticket.ticket_code}/verify-close`, {}, {
+        setVerifyError(null);
+        router.put(`/breakdowns/${ticket.ticket_code}/verify-close`, { machine_condition: machineCondition }, {
             preserveScroll: true,
             onSuccess: () => setShowVerifyModal(false),
+            onError: (errors) => setVerifyError(errors.machine_condition ?? Object.values(errors)[0] ?? 'Gagal memverifikasi.'),
             onFinish: () => setIsVerifying(false),
         });
     };
@@ -346,41 +351,15 @@ export default function BreakdownTicketDetail({ ticket, machine, people, timelin
 
             {/* Modal Konfirmasi Verifikasi */}
             {showVerifyModal && (
-                <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-100 p-6 space-y-5 text-center">
-                        <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-2xl mx-auto flex items-center justify-center shadow-inner">
-                            <CheckCircle2 className="w-7 h-7" />
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <h3 className="text-base font-extrabold text-slate-900">Verifikasi &amp; Tutup Tiket?</h3>
-                            <p className="text-xs text-slate-500 leading-relaxed px-2">
-                                Tiket <strong className="font-mono text-slate-800">{ticket.ticket_code}</strong> pada mesin{' '}
-                                <strong className="text-slate-800">{machine.machine_name}</strong> akan ditutup (<strong className="text-emerald-700">CLOSED</strong>) dan status mesin dikembalikan menjadi{' '}
-                                <strong className="text-emerald-700">RUNNING</strong>.
-                            </p>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3 pt-1">
-                            <button
-                                type="button"
-                                disabled={isVerifying}
-                                onClick={() => setShowVerifyModal(false)}
-                                className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                                Batal
-                            </button>
-                            <button
-                                type="button"
-                                disabled={isVerifying}
-                                onClick={handleVerifyClose}
-                                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors shadow-sm cursor-pointer disabled:opacity-50"
-                            >
-                                {isVerifying ? 'Memverifikasi...' : 'Ya, Verifikasi'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <MachineConditionDialog
+                    title="Verifikasi & Tutup Tiket"
+                    description={`Tiket ${ticket.ticket_code} - ${machine.machine_name} akan ditutup (CLOSED). Pilih kondisi mesin saat ini.`}
+                    confirmLabel="Ya, Verifikasi"
+                    submitting={isVerifying}
+                    error={verifyError}
+                    onConfirm={handleVerifyClose}
+                    onClose={() => setShowVerifyModal(false)}
+                />
             )}
 
             {/* Lightbox foto */}

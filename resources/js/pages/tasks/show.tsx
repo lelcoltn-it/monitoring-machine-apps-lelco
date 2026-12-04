@@ -9,6 +9,8 @@ import { hiddenQuestionIds } from "@/lib/question-visibility";
 import PhotoField from "@/components/photo-field";
 import PreviousSubmissions from "@/components/previous-submissions";
 import { parsePhotos } from "@/lib/photos";
+import { MachineConditionDialog } from "@/components/machine-condition-picker";
+import type { MachineCondition } from "@/lib/machine-condition";
 
 type AnswerDetail = {
     value: any;
@@ -61,6 +63,8 @@ export default function InspectionForm({ tasks }: InspectionsFormProps) {
     const [isImageZoomed, setIsImageZoomed] = useState(false);
     const [zoomedImgSrc, setZoomedImgSrc] = useState<string>("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [conditionDialogOpen, setConditionDialogOpen] = useState(false);
+    const [conditionError, setConditionError] = useState<string | null>(null);
     const [progressOpen, setProgressOpen] = useState(false);
     
     // State untuk melacak section yang dilewati (Skipped)
@@ -360,17 +364,32 @@ export default function InspectionForm({ tasks }: InspectionsFormProps) {
             return;
         }
 
+        // Jawaban valid: operator memilih kondisi mesin dulu, lalu baru dikirim.
+        setConditionError(null);
+        setConditionDialogOpen(true);
+    };
+
+    const postFinal = (machineCondition: MachineCondition) => {
+        const taskId = currentTask?.id;
+        if (!currentTask || !taskId) return;
+
         setIsSubmitting(true);
         const finalPayload = cleanAnswersPayload(answers);
 
         const submitOptions = {
             preserveScroll: true,
             onSuccess: () => {
+                setConditionDialogOpen(false);
                 localStorage.removeItem(`inspection_section_${taskId}`);
                 localStorage.removeItem(`inspection_answers_${window.location.pathname}`);
             },
             onError: (errors: Record<string, string>) => {
                 console.error("Gagal submit dari backend:", errors);
+                if (errors.machine_condition) {
+                    setConditionError(errors.machine_condition);
+                    return;
+                }
+                setConditionDialogOpen(false);
                 Object.keys(errors).forEach((key) => {
                     const match = key.match(/answers\.(\d+)\.(value|note|photos)/);
                     if (match) {
@@ -390,12 +409,13 @@ export default function InspectionForm({ tasks }: InspectionsFormProps) {
         if (ticketMode && ticketInfo?.ticket_code) {
             router.post(`/breakdowns/${ticketInfo.ticket_code}/submissions`, {
                 context: ticketInfo.context,
+                machine_condition: machineCondition,
                 answers: finalPayload,
             }, submitOptions);
             return;
         }
 
-        router.post(`/inspection-form/${taskId}/submit`, { answers: finalPayload }, {
+        router.post(`/inspection-form/${taskId}/submit`, { answers: finalPayload, machine_condition: machineCondition }, {
             forceFormData: true,
             ...submitOptions,
         });
@@ -538,6 +558,18 @@ export default function InspectionForm({ tasks }: InspectionsFormProps) {
             onSubmitFinal={handleSubmitFinal}
             isSubmitting={isSubmitting}
         >
+            {conditionDialogOpen && (
+                <MachineConditionDialog
+                    title="Kondisi mesin saat form dikirim"
+                    description="Status mesin akan diperbarui sesuai pilihan ini."
+                    confirmLabel="Kirim Form"
+                    submitting={isSubmitting}
+                    error={conditionError}
+                    onConfirm={postFinal}
+                    onClose={() => setConditionDialogOpen(false)}
+                />
+            )}
+
             {showSavedToast && (
                 <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[60] pointer-events-none animate-in fade-in slide-in-from-top-2 duration-300 w-[calc(100%-2rem)] max-w-xs sm:w-auto sm:max-w-none">
                     <div className="bg-emerald-600 text-white px-3 sm:px-4 py-2 sm:py-2.5 rounded-full shadow-lg flex items-center justify-center gap-2 text-[11px] sm:text-xs font-bold whitespace-nowrap">

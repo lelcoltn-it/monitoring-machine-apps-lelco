@@ -3,6 +3,8 @@ import { router } from '@inertiajs/react';
 import axios from 'axios';
 import PhotoField from '@/components/photo-field';
 import { encodePhotos, parsePhotos } from '@/lib/photos';
+import { MachineConditionPicker } from '@/components/machine-condition-picker';
+import type { MachineCondition } from '@/lib/machine-condition';
 
 export interface FormOption {
     id: number;
@@ -45,6 +47,8 @@ interface DynamicFormModalProps {
     submitLabel?: string;
     tone?: 'rose' | 'indigo' | 'slate';
     initialAnswers?: Record<string, FormAnswerInput>;
+    /** Tampilkan pilihan kondisi mesin (wajib) dan kirim sebagai `machine_condition`. */
+    askMachineCondition?: boolean;
     onClose: () => void;
     onSuccess?: () => void;
 }
@@ -114,9 +118,11 @@ export default function DynamicFormModal({
     submitLabel = 'Kirim',
     tone = 'rose',
     initialAnswers,
+    askMachineCondition = false,
     onClose,
     onSuccess,
 }: DynamicFormModalProps) {
+    const [machineCondition, setMachineCondition] = useState<MachineCondition | null>(null);
     const [answers, setAnswers] = useState<Record<number, AnswerState>>(() => normalizeInitial(initialAnswers));
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [submitting, setSubmitting] = useState(false);
@@ -245,6 +251,10 @@ export default function DynamicFormModal({
             }
         });
 
+        if (askMachineCondition && !machineCondition) {
+            next.machine_condition = 'Pilih kondisi mesin terlebih dahulu.';
+        }
+
         setFieldErrors(next);
 
         if (Object.keys(next).length > 0) {
@@ -276,7 +286,11 @@ export default function DynamicFormModal({
 
         router.post(
             action,
-            { ...extraData, answers: payload },
+            {
+                ...extraData,
+                ...(askMachineCondition ? { machine_condition: machineCondition } : {}),
+                answers: payload,
+            },
             {
                 preserveScroll: true,
                 onFinish: () => setSubmitting(false),
@@ -432,6 +446,23 @@ export default function DynamicFormModal({
                                 </div>
                             );
                         })}
+
+                        {askMachineCondition && (
+                            <div className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/60">
+                                <MachineConditionPicker
+                                    value={machineCondition}
+                                    onChange={(v) => {
+                                        setMachineCondition(v);
+                                        setFieldErrors((prev) => {
+                                            const { machine_condition: _removed, ...rest } = prev;
+                                            return rest;
+                                        });
+                                    }}
+                                    error={fieldErrors.machine_condition}
+                                    disabled={submitting}
+                                />
+                            </div>
+                        )}
                     </div>
 
                     {/* Footer */}

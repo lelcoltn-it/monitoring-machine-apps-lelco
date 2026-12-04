@@ -33,6 +33,24 @@ export interface InspectionTask {
 }
 
 type OriginFilter = 'ALL' | 'ROUTINE' | 'FOLLOW_UP';
+type StatusFilter = 'ALL' | 'DUE' | 'OVERDUE' | 'IN_PROGRESS' | 'UPCOMING';
+
+// Label status task dalam Bahasa Indonesia (nilai aslinya tetap dari backend).
+const STATUS_LABEL: Record<InspectionTask['status'], string> = {
+    DUE: 'Jatuh Tempo',
+    OVERDUE: 'Terlambat',
+    IN_PROGRESS: 'Sedang Dikerjakan',
+    UPCOMING: 'Akan Datang',
+    COMPLETED: 'Selesai',
+};
+
+const STATUS_FILTERS: [StatusFilter, string][] = [
+    ['ALL', 'Semua Status'],
+    ['DUE', STATUS_LABEL.DUE],
+    ['OVERDUE', STATUS_LABEL.OVERDUE],
+    ['IN_PROGRESS', STATUS_LABEL.IN_PROGRESS],
+    ['UPCOMING', STATUS_LABEL.UPCOMING],
+];
 
 interface InspectionCalendarData {
     year: number;
@@ -87,6 +105,8 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
     const [selectedDate, setSelectedDate] = useState<string>(currentCalendarData.today);
     const [selectedTaskForModal, setSelectedTaskForModal] = useState<InspectionTask | null>(null);
     const [originFilter, setOriginFilter] = useState<OriginFilter>('ALL');
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+    const [overdueExpanded, setOverdueExpanded] = useState(false);
 
     // State modal "Buat Task Hari Ini" khusus Admin
     const [showCreateTodayModal, setShowCreateTodayModal] = useState(false);
@@ -142,6 +162,7 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
     // Filter asal task dipakai bersama oleh kalender dan panel detail supaya jumlah
     // titik/counter di kalender tidak melebihi daftar yang tampil.
     const visibleTasks = currentCalendarData.tasks.filter((t) => {
+        if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
         if (originFilter === 'ROUTINE') return !isFollowUp(t);
         if (originFilter === 'FOLLOW_UP') return isFollowUp(t);
         return true;
@@ -184,6 +205,11 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
 };
 
     const tasksForSelectedDate = visibleTasks.filter((t) => isTaskOnDate(t, selectedDate, currentCalendarData.today));
+
+    // Task terlambat tidak bisa dikerjakan lagi, jadi digabung ke satu kartu ringkas
+    // supaya tidak menenggelamkan task yang masih bisa dikerjakan.
+    const overdueForSelectedDate = tasksForSelectedDate.filter((t) => t.status === 'OVERDUE');
+    const otherTasksForSelectedDate = tasksForSelectedDate.filter((t) => t.status !== 'OVERDUE');
 
     // Navigasi Bulan Kalender
     const handlePrevMonth = () => {
@@ -324,7 +350,7 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
 
     return (
         <AppLayout>
-            <Head title="Inspection Tasks & Calendar" />
+            <Head title="Kalender Inspeksi" />
 
             {/* Header Halaman */}
             <div className="mb-4 sm:mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -333,7 +359,7 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
             Kalender Pemeriksaan
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Jadwal preventive inspection L1/L2. Pilih tanggal pada kalender untuk melihat task aktif.
+            Jadwal inspeksi preventif L1/L2. Pilih tanggal pada kalender untuk melihat tugas aktif.
         </p>
     </div>
 
@@ -345,7 +371,7 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
                             onClick={() => setShowCreateTodayModal(true)}
                             className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors cursor-pointer"
                         >
-                            + Buat Task Hari Ini
+                            + Buat Tugas Hari Ini
                         </button>
                     )}
                     <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Tampilkan</span>
@@ -368,6 +394,31 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
                         </button>
                     ))}
                 </div>
+            </div>
+
+            {/* Filter status task */}
+            <div className="mb-4 flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Status</span>
+                {STATUS_FILTERS.map(([value, label]) => {
+                    const count = value === 'ALL'
+                        ? null
+                        : currentCalendarData.tasks.filter((t) => t.status === value).length;
+                    return (
+                        <button
+                            key={value}
+                            type="button"
+                            onClick={() => setStatusFilter(value)}
+                            className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                                statusFilter === value
+                                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                                    : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                            }`}
+                        >
+                            {label}
+                            {count !== null && count > 0 && <span className="ml-1 opacity-70">({count})</span>}
+                        </button>
+                    );
+                })}
             </div>
 
             {/* Calendar & Task Detail Layout */}
@@ -413,11 +464,11 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
                     {renderCalendarDays()}
 
                     <div className="flex items-center gap-4 text-[10px] text-slate-500 font-semibold mt-4 pt-3 border-t border-slate-100 flex-wrap">
-                        <span className="flex items-center gap-1 sm:gap-1.5"><i className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-amber-500 inline-block" /> Due</span>
-                        <span className="flex items-center gap-1 sm:gap-1.5"><i className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-rose-500 inline-block" /> Overdue</span>
-                        <span className="flex items-center gap-1 sm:gap-1.5"><i className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-blue-500 inline-block" /> Upcoming</span>
-                        <span className="flex items-center gap-1 sm:gap-1.5"><i className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-indigo-500 inline-block" /> In Progress</span> {/* 🚀 Tambahan */}
-                        <span className="flex items-center gap-1 sm:gap-1.5"><i className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-500 inline-block" /> Completed</span>
+                        <span className="flex items-center gap-1 sm:gap-1.5"><i className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-amber-500 inline-block" /> {STATUS_LABEL.DUE}</span>
+                        <span className="flex items-center gap-1 sm:gap-1.5"><i className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-rose-500 inline-block" /> {STATUS_LABEL.OVERDUE}</span>
+                        <span className="flex items-center gap-1 sm:gap-1.5"><i className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-blue-500 inline-block" /> {STATUS_LABEL.UPCOMING}</span>
+                        <span className="flex items-center gap-1 sm:gap-1.5"><i className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-indigo-500 inline-block" /> {STATUS_LABEL.IN_PROGRESS}</span>
+                        <span className="flex items-center gap-1 sm:gap-1.5"><i className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-500 inline-block" /> {STATUS_LABEL.COMPLETED}</span>
                         <span className="flex items-center gap-1 sm:gap-1.5"><i className="w-1.5 h-1.5 sm:w-2 sm:h-2 rotate-45 rounded-[1px] bg-orange-500 inline-block" /> Lanjutan</span>
                     </div>
                 </div>
@@ -425,7 +476,7 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
                 {/* 2. Panel Detail Task per Tanggal (Right - 5 cols) */}
                 <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col">
                     <div className="border-b border-slate-100 pb-3 mb-4">
-                        <span className="text-[10px] font-black uppercase text-slate-400 block tracking-wider">DETAIL TASK</span>
+                        <span className="text-[10px] font-black uppercase text-slate-400 block tracking-wider">DETAIL TUGAS</span>
                         <h3 className="text-base font-extrabold text-slate-900 mt-0.5">
                             {new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(selectedDate))}
                         </h3>
@@ -433,8 +484,62 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
 
                     {/* Task List */}
                     <div className="space-y-3 flex-1 overflow-y-auto max-h-[60vh] sm:max-h-[500px] pr-1">
-                        {tasksForSelectedDate.length > 0 ? (
-                            tasksForSelectedDate.map((t) => (
+                        {overdueForSelectedDate.length > 0 && (
+                            <div className="border border-rose-200 border-l-4 border-l-rose-500 rounded-xl bg-rose-50/60">
+                                <button
+                                    type="button"
+                                    onClick={() => setOverdueExpanded(!overdueExpanded)}
+                                    className="w-full p-4 flex items-center justify-between gap-3 text-left cursor-pointer"
+                                    aria-expanded={overdueExpanded}
+                                >
+                                    <div className="min-w-0">
+                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-rose-100 text-rose-800 border-rose-200">
+                                            {STATUS_LABEL.OVERDUE}
+                                        </span>
+                                        <p className="mt-1.5 text-sm font-extrabold text-rose-900">
+                                            {overdueForSelectedDate.length} mesin melewati batas waktu
+                                        </p>
+                                        <p className="text-[11px] text-rose-700">
+                                            Tidak bisa dimulai lagi. Hubungi admin untuk membuat tugas baru.
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <span className="min-w-[28px] h-7 px-2 rounded-full bg-rose-600 text-white text-xs font-black inline-grid place-items-center">
+                                            {overdueForSelectedDate.length}
+                                        </span>
+                                        <span className={`text-rose-700 text-xs transition-transform ${overdueExpanded ? 'rotate-180' : ''}`}>
+                                            &#9662;
+                                        </span>
+                                    </div>
+                                </button>
+
+                                {overdueExpanded && (
+                                    <ul className="border-t border-rose-200 divide-y divide-rose-100 px-4">
+                                        {overdueForSelectedDate.map((t) => {
+                                            const lateDays = t.endDate ? Math.abs(daysLeft(t.endDate, currentCalendarData.today)) : null;
+                                            return (
+                                                <li key={t.taskId} className="py-2 flex items-center justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <p className="text-xs font-bold text-slate-900 truncate">{t.machineName}</p>
+                                                        <p className="text-[10px] text-slate-500 truncate">
+                                                            {t.machineCode} &bull; {t.activity}
+                                                        </p>
+                                                    </div>
+                                                    {lateDays !== null && (
+                                                        <span className="shrink-0 text-[10px] font-bold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded-full">
+                                                            {lateDays} hari
+                                                        </span>
+                                                    )}
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                )}
+                            </div>
+                        )}
+
+                        {otherTasksForSelectedDate.length > 0 ? (
+                            otherTasksForSelectedDate.map((t) => (
                                 <div
                                     key={t.taskId}
                                     className={`p-4 border border-slate-200 rounded-xl bg-slate-50/50 hover:bg-white transition-all border-l-4 ${
@@ -452,7 +557,7 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
                                     <div className="flex items-start justify-between gap-2 mb-2">
     <div className="flex items-center gap-2 min-w-0 flex-wrap">
         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${getBadgeClass(t.status)}`}>
-            {t.status}
+            {STATUS_LABEL[t.status] ?? t.status}
         </span>
         {isFollowUp(t) && (
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 bg-orange-100 text-orange-800 border-orange-200 tracking-wider">
@@ -587,11 +692,11 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
                                                 return (
                                                     <div
                                                         className="w-full py-2 px-3 text-[11px] font-semibold text-rose-800 bg-rose-50 border border-rose-200 rounded-lg text-center cursor-not-allowed"
-                                                        title="Task overdue tidak bisa dimulai. Hubungi admin."
+                                                        title="Tugas terlambat tidak bisa dimulai. Hubungi admin."
                                                     >
                                                         {lateDays !== null
-                                                            ? `⛔ Overdue ${lateDays} hari, tidak bisa dimulai`
-                                                            : '⛔ Overdue, tidak bisa dimulai'}
+                                                            ? `⛔ Terlambat ${lateDays} hari, tidak bisa dimulai`
+                                                            : '⛔ Terlambat, tidak bisa dimulai'}
                                                     </div>
                                                 );
                                             }
@@ -617,11 +722,13 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
                                     </div>
                                 </div>
                             ))
-                        ) : (
+                        ) : overdueForSelectedDate.length === 0 ? (
                             <div className="text-center py-12 border border-dashed border-slate-200 rounded-xl bg-slate-50 text-slate-500 text-xs">
-                                Tidak ada jadwal inspection task pada tanggal ini.
+                                {statusFilter === 'ALL'
+                                    ? 'Tidak ada jadwal inspeksi pada tanggal ini.'
+                                    : `Tidak ada tugas berstatus "${STATUS_FILTERS.find(([v]) => v === statusFilter)?.[1]}" pada tanggal ini.`}
                             </div>
-                        )}
+                        ) : null}
                     </div>
                 </div>
 
@@ -640,9 +747,9 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
                                 <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 mb-1.5">
                                     Khusus Hari Ini ({currentCalendarData.today})
                                 </span>
-                                <h3 className="text-base font-extrabold text-slate-900">Buat Task Inspeksi Hari Ini</h3>
+                                <h3 className="text-base font-extrabold text-slate-900">Buat Tugas Inspeksi Hari Ini</h3>
                                 <p className="text-xs text-slate-500 mt-0.5">
-                                    Task langsung berstatus <strong>DUE</strong> dan hanya berlaku pada tanggal hari ini.
+                                    Tugas langsung berstatus <strong>Jatuh Tempo</strong> dan hanya berlaku pada tanggal hari ini.
                                 </p>
                             </div>
                             <button
@@ -818,7 +925,7 @@ export default function TasksIndex({ calendarData, todayCreateOptions }: TasksIn
                                     disabled={isCreatingToday || !todayMachineId || !todayFormId}
                                     className="py-2 px-3 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition-colors cursor-pointer disabled:opacity-50"
                                 >
-                                    {isCreatingToday ? 'Menyimpan...' : 'Buat Task Hari Ini'}
+                                    {isCreatingToday ? 'Menyimpan...' : 'Buat Tugas Hari Ini'}
                                 </button>
                             </div>
                         </form>

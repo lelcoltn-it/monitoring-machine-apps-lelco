@@ -1,6 +1,7 @@
 import AppLayout from '@/layouts/app-layout';
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { MACHINE_CONDITIONS, machineConditionLabel, type MachineCondition } from '@/lib/machine-condition';
 
 type Props = {
     task: { id: number; task_code: string; formTitle?: string | null };
@@ -10,16 +11,14 @@ type Props = {
         location?: string | null;
         machine_status?: string | null;
     } | null;
-    canStandby: boolean;
 };
 
-type Condition = 'STANDBY' | 'RUNNING';
-
 // Langkah wajib setelah scan QR: operator memilih kondisi mesin sebelum form inspeksi dibuka.
-export default function MachineCondition({ task, machine, canStandby }: Props) {
-    const [submitting, setSubmitting] = useState<Condition | null>(null);
+// Hanya Running yang lanjut ke form; pilihan lain hanya mengubah status mesin.
+export default function MachineCondition({ task, machine }: Props) {
+    const [submitting, setSubmitting] = useState<MachineCondition | null>(null);
 
-    const choose = (condition: Condition) => {
+    const choose = (condition: MachineCondition) => {
         if (submitting) return;
         setSubmitting(condition);
         router.post(
@@ -28,8 +27,6 @@ export default function MachineCondition({ task, machine, canStandby }: Props) {
             { onFinish: () => setSubmitting(null) },
         );
     };
-
-    const status = machine?.machine_status ?? '-';
 
     return (
         <AppLayout>
@@ -46,7 +43,7 @@ export default function MachineCondition({ task, machine, canStandby }: Props) {
                             <p className="text-base font-bold text-slate-900">{machine.machine_name}</p>
                             {machine.location && <p className="text-xs text-slate-500 mt-0.5">{machine.location}</p>}
                             <p className="text-xs text-slate-500 mt-2">
-                                Status tercatat: <span className="font-bold text-slate-700">{status.replace(/_/g, ' ')}</span>
+                                Status tercatat: <span className="font-bold text-slate-700">{machineConditionLabel(machine.machine_status)}</span>
                             </p>
                             {task.formTitle && (
                                 <p className="text-xs text-slate-500">
@@ -57,40 +54,23 @@ export default function MachineCondition({ task, machine, canStandby }: Props) {
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
-                        <button
-                            type="button"
-                            onClick={() => choose('STANDBY')}
-                            disabled={!canStandby || submitting !== null}
-                            className="text-left rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 transition hover:bg-amber-100 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            <span className="block text-lg font-black text-amber-800">
-                                {submitting === 'STANDBY' ? 'Menyimpan...' : 'Standby'}
-                            </span>
-                            <span className="block text-xs text-amber-900/80 mt-1">
-                                Mesin tidak beroperasi. Status mesin diubah ke STANDBY, form tidak diisi.
-                            </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => choose('RUNNING')}
-                            disabled={submitting !== null}
-                            className="text-left rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4 transition hover:bg-emerald-100 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            <span className="block text-lg font-black text-emerald-800">
-                                {submitting === 'RUNNING' ? 'Membuka form...' : 'Running'}
-                            </span>
-                            <span className="block text-xs text-emerald-900/80 mt-1">
-                                Mesin beroperasi. Lanjut mengisi form inspeksi.
-                            </span>
-                        </button>
+                        {MACHINE_CONDITIONS.map((c) => (
+                            <button
+                                key={c.value}
+                                type="button"
+                                onClick={() => choose(c.value)}
+                                disabled={submitting !== null}
+                                className={`text-left rounded-2xl border-2 p-4 transition hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed ${c.card}`}
+                            >
+                                <span className="block text-lg font-black">
+                                    {submitting === c.value ? 'Menyimpan...' : c.label}
+                                </span>
+                                <span className="block text-xs opacity-80 mt-1">
+                                    {c.value === 'RUNNING' ? 'Mesin beroperasi. Lanjut mengisi form inspeksi.' : `${c.description} Form tidak diisi.`}
+                                </span>
+                            </button>
+                        ))}
                     </div>
-
-                    {!canStandby && (
-                        <p className="mt-3 text-xs text-rose-700">
-                            Mesin sedang dalam penanganan breakdown ({status.replace(/_/g, ' ')}), jadi tidak bisa ditandai Standby.
-                        </p>
-                    )}
 
                     <div className="mt-5 text-center">
                         <Link href="/inspection-calender" className="text-xs font-bold text-slate-500 hover:text-slate-700">

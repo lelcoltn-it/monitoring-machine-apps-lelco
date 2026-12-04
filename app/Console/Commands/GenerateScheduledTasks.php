@@ -8,6 +8,8 @@ use Illuminate\Console\Command;
 use App\Models\Schedule;
 use App\Models\Task;
 use App\Models\Holiday;
+use App\Models\Machine;
+use App\Enums\MachineStatus;
 use Carbon\Carbon;
 
 class GenerateScheduledTasks extends Command
@@ -31,6 +33,11 @@ class GenerateScheduledTasks extends Command
 
        $count = 0;
        $skipped = 0;
+       $skippedByCondition = 0;
+
+       // Status mesin dibaca langsung (string mentah), supaya nilai lama yang belum
+       // dimigrasi tidak membuat cast enum gagal.
+       $machineStatuses = Machine::query()->toBase()->pluck('machine_status', 'id')->all();
 
        // Kalender kerja: hari libur dalam jangkauan generate (paling jauh bulan depan).
        $holidayMap = Holiday::mapBetween(Carbon::today(), Carbon::today()->addMonthsNoOverflow(2)->endOfMonth());
@@ -66,6 +73,13 @@ class GenerateScheduledTasks extends Command
            foreach ($machinesData as $mData) {
                $machineId = $mData['machine_id'];
                $targetedUserIds = $mData['targeted_user_ids'];
+
+               // Mesin OVERHAUL / RUSAK tidak dijadwalkan. Task yang sudah ada dibiarkan.
+               $machineStatus = $machineStatuses[$machineId] ?? null;
+               if ($machineStatus && MachineStatus::tryFrom($machineStatus)?->skipsSchedule()) {
+                   $skippedByCondition++;
+                   continue;
+               }
 
                foreach ($this->dueDatesFor($schedule) as $targetDate) {
                    $dueDateStr = $targetDate->format('Y-m-d');
@@ -109,7 +123,7 @@ class GenerateScheduledTasks extends Command
            }
        }
 
-       $this->info("✅ {$count} task UPCOMING dibuat (daily rolling ".self::DAILY_HORIZON_DAYS." hari, weekly = minggu depan, monthly = bulan depan). {$skipped} slot dilewati (hari libur / non-kerja).");
+       $this->info("✅ {$count} task UPCOMING dibuat (daily rolling ".self::DAILY_HORIZON_DAYS." hari, weekly = minggu depan, monthly = bulan depan). {$skipped} slot dilewati (hari libur / non-kerja), {$skippedByCondition} mesin dilewati (Overhaul / Rusak).");
    }
 
     /**

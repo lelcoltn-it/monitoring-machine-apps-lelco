@@ -10,7 +10,9 @@ use App\Models\TicketSubmission;
 use App\Models\User;
 use App\Enums\FormType;
 use App\Enums\InputType;
+use App\Enums\MachineStatus;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -84,14 +86,36 @@ class KanbanController extends Controller
     }
 
 
+    /**
+     * Setiap perpindahan tahap tiket wajib menyertakan kondisi mesin terkini
+     * (mesin bisa saja masih RUNNING walau tiketnya menunggu sparepart).
+     */
+    private function machineConditionRule(): array
+    {
+        return ['required', Rule::in(MachineStatus::values())];
+    }
+
+    private function applyMachineCondition(BreakdownTicket $ticket, string $condition): void
+    {
+        if ($ticket->machine_id) {
+            Machine::where('id', $ticket->machine_id)->update(['machine_status' => $condition]);
+        }
+    }
+
     public function acknowledge(Request $request, string $ticketCode): RedirectResponse
     {
+        $validated = $request->validate([
+            'machine_condition' => $this->machineConditionRule(),
+        ]);
+
         $ticket = BreakdownTicket::where('ticket_code', $ticketCode)->firstOrFail();
 
         $ticket->update([
             'assigned_to' => $request->user()->id, // Teknisi yang sedang login
             'status' => 'ACKNOWLEDGED',             // Atau 'ACKNOWLEDGED' lalu 'IN_PROGRESS'
         ]);
+
+        $this->applyMachineCondition($ticket, $validated['machine_condition']);
 
         return redirect()->back()->with('success', 'Tiket berhasil diterima dan dipindahkan ke tahap Repair.');
     }
@@ -103,6 +127,7 @@ class KanbanController extends Controller
     {
         $validated = $request->validate([
             'status' => 'required|in:ACKNOWLEDGED,IN_PROGRESS,WAITING_SPAREPART,WAITING_VENDOR,READY_FOR_CLOSING',
+            'machine_condition' => $this->machineConditionRule(),
         ]);
 
         $ticket = BreakdownTicket::where('ticket_code', $ticketCode)->firstOrFail();
@@ -118,17 +143,7 @@ class KanbanController extends Controller
 
         $ticket->update($updateData);
 
-        $machineStatusMap = [
-            'IN_PROGRESS'       => 'UNDER_REPAIR',
-            'WAITING_SPAREPART' => 'WAITING_SPAREPART',
-            'WAITING_VENDOR'    => 'WAITING_VENDOR',
-            'READY_FOR_CLOSING' => 'WAITING_VERIFICATION',
-        ];
-
-        if ($ticket->machine_id && isset($machineStatusMap[$validated['status']])) {
-            Machine::where('id', $ticket->machine_id)
-                ->update(['machine_status' => $machineStatusMap[$validated['status']]]);
-        }
+        $this->applyMachineCondition($ticket, $validated['machine_condition']);
 
         return redirect()->back()->with('success', 'Status perbaikan berhasil diperbarui.');
     }
@@ -139,6 +154,7 @@ class KanbanController extends Controller
         $validated = $request->validate([
             'root_cause' => 'required|string',
             'corrective_action' => 'required|string',
+            'machine_condition' => $this->machineConditionRule(),
         ]);
 
         $ticket = BreakdownTicket::where('ticket_code', $ticketCode)->firstOrFail();
@@ -154,10 +170,7 @@ class KanbanController extends Controller
             'breakdown_minutes' => $downtime,
         ]);
 
-        if ($ticket->machine_id) {
-            Machine::where('id', $ticket->machine_id)
-                ->update(['machine_status' => 'WAITING_VERIFICATION']);
-        }
+        $this->applyMachineCondition($ticket, $validated['machine_condition']);
 
         return redirect()->back()->with('success', 'Tiket berhasil diajukan ke tahap Closing.');
     }
@@ -171,6 +184,10 @@ class KanbanController extends Controller
             abort(403, 'Hanya Admin atau Supervisor yang dapat memverifikasi penutupan tiket.');
         }
 
+        $validated = $request->validate([
+            'machine_condition' => $this->machineConditionRule(),
+        ]);
+
         $ticket = BreakdownTicket::where('ticket_code', $ticketCode)->firstOrFail();
         
         $verifiedAt = now();
@@ -181,24 +198,7 @@ class KanbanController extends Controller
             'verified_at' => $verifiedAt,
         ]);
 
-        // Kembalikan Status Mesin ke RUNNING jika tidak ada tiket aktif lain yang sedang down/repair
-        if ($ticket->machine_id) {
-            $hasOtherBlockingTicket = BreakdownTicket::where('machine_id', $ticket->machine_id)
-                ->where('id', '!=', $ticket->id)
-                ->where(function ($q) {
-                    // Status tiket (bukan status mesin): tiket yang sedang direpair / menunggu
-                    $q->whereIn('status', ['IN_PROGRESS', 'WAITING_SPAREPART', 'WAITING_VENDOR', 'READY_FOR_CLOSING'])
-                        ->orWhere(function ($sub) {
-                            // Laporan manual membuat mesin DOWN sejak OPEN, termasuk setelah diterima teknisi
-                            $sub->whereIn('status', ['OPEN', 'ACKNOWLEDGED'])->where('source_type', 'MANUAL_REPORT');
-                        });
-                })
-                ->exists();
-
-            if (! $hasOtherBlockingTicket) {
-                Machine::where('id', $ticket->machine_id)->update(['machine_status' => 'RUNNING']);
-            }
-        }
+        $this->applyMachineCondition($ticket, $validated['machine_condition']);
 
         return redirect()->back()->with('success', 'Tiket breakdown berhasil diverifikasi dan ditutup sepenuhnya.');
     }
@@ -614,6 +614,7 @@ class KanbanController extends Controller
 
         $validated = $request->validate([
             'context' => 'required|in:START_REPAIR,CLOSE_TICKET',
+            'machine_condition' => $this->machineConditionRule(),
             'answers' => 'nullable|array',
             'answers.*.value' => 'nullable',
             'answers.*.note' => 'nullable|string',
@@ -645,7 +646,9 @@ class KanbanController extends Controller
         $snapshot = $this->buildFormSnapshot($form, $answers);
         $userId = $request->user()->id;
 
-        DB::transaction(function () use ($ticket, $form, $type, $snapshot, $userId) {
+        $machineCondition = $validated['machine_condition'];
+
+        DB::transaction(function () use ($ticket, $form, $type, $snapshot, $userId, $machineCondition) {
             // Satu submission per tiket + context, submit ulang akan memperbarui baris yang sama
             TicketSubmission::updateOrCreate(
                 ['ticket_id' => $ticket->id, 'context' => $type->value],
@@ -662,8 +665,6 @@ class KanbanController extends Controller
                     'assigned_to' => $ticket->assigned_to ?? $userId,
                     'started_at' => $ticket->started_at ?? now(),
                 ]);
-
-                Machine::where('id', $ticket->machine_id)->update(['machine_status' => 'UNDER_REPAIR']);
             } else {
                 $closedAt = now();
                 $ticket->update([
@@ -673,12 +674,9 @@ class KanbanController extends Controller
                         ? (int) $ticket->reported_at->diffInMinutes($closedAt)
                         : 0,
                 ]);
-
-                if ($ticket->machine_id) {
-                    Machine::where('id', $ticket->machine_id)
-                        ->update(['machine_status' => 'WAITING_VERIFICATION']);
-                }
             }
+
+            $this->applyMachineCondition($ticket, $machineCondition);
         });
 
         return redirect()->route('breakdowns.index')
@@ -694,6 +692,7 @@ class KanbanController extends Controller
         $validated = $request->validate([
             'machine_id' => 'required|integer|exists:machines,id',
             'form_id' => 'required|integer|exists:forms,id',
+            'machine_condition' => $this->machineConditionRule(),
             'answers' => 'required|array',
             'answers.*.value' => 'nullable',
             'answers.*.note' => 'nullable|string',
@@ -748,7 +747,7 @@ class KanbanController extends Controller
                 'answers_values' => $snapshot,
             ]);
 
-            Machine::where('id', $validated['machine_id'])->update(['machine_status' => 'DOWN']);
+            Machine::where('id', $validated['machine_id'])->update(['machine_status' => $validated['machine_condition']]);
         });
 
         return redirect()->route('breakdowns.index')
