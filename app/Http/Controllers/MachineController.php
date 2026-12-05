@@ -54,7 +54,7 @@ class MachineController extends Controller
                 'user_code'            => $user->user_code,
                 'role'                 => (string) $user->role,
                 'department'           => $user->department,
-                'can_access_inspection' => $user->hasRole(['ADMIN', 'OPERATOR', 'MAINTENANCE', 'SUPERVISOR', 'ENGINEERING', 'VENDOR']),
+                'can_access_inspection' => $user->hasRole(['ADMIN', 'OPERATOR', 'LEADER', 'MAINTENANCE', 'SUPERVISOR', 'ENGINEERING', 'VENDOR']),
             ])
             ->values()
             ->all();

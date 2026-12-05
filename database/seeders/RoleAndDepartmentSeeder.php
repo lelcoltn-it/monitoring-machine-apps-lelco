@@ -19,7 +19,10 @@ class RoleAndDepartmentSeeder extends Seeder
                 'name' => 'SUPERVISOR', 
             ],
             [
-                'name' => 'OPERATOR', 
+                'name' => 'OPERATOR',
+            ],
+            [
+                'name' => 'LEADER',
             ],
             [
                 'name' => 'MAINTENANCE', 

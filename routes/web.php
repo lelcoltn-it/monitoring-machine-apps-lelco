@@ -26,7 +26,7 @@ Route::middleware('guest')->group(function () {
 
 Route::post('/logout', [AuthController::class, 'destroy'])->middleware('auth');
 
-Route::middleware(['auth', 'CheckUserStatus', 'role:ADMIN,OPERATOR,MAINTENANCE,SUPERVISOR,ENGINEERING,VENDOR'])->group(function () {
+Route::middleware(['auth', 'CheckUserStatus', 'role:ADMIN,OPERATOR,LEADER,MAINTENANCE,SUPERVISOR,ENGINEERING,VENDOR'])->group(function () {
     Route::get('/scan/machine/{machineCode}', [TaskController::class, 'handleQrScanRedirect']);
     Route::get('/inspection-calender', [TaskController::class, 'index'])->name('tasks.index');
     Route::get('/api/scan-task/{code}', [TaskController::class, 'apiFindTaskByMachine']);
@@ -62,7 +62,7 @@ Route::middleware(['auth', 'CheckUserStatus', 'role:ADMIN'])->group(function () 
 
 Route::get('/machines/{machineId}', [MachineController::class, 'show'])
     ->name('machines.show')
-    ->middleware(['auth', 'CheckUserStatus', 'role:ADMIN,OPERATOR,MAINTENANCE,SUPERVISOR,ENGINEERING,VENDOR']);
+    ->middleware(['auth', 'CheckUserStatus', 'role:ADMIN,OPERATOR,LEADER,MAINTENANCE,SUPERVISOR,ENGINEERING,VENDOR']);
 
 
 Route::middleware(['auth', 'CheckUserStatus'])->group(function () {

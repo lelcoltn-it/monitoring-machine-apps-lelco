@@ -350,6 +350,7 @@ export default function UserIndex({ users = [], user }: UserIndexProps) {
                         { key: 'ALL', label: 'Semua' },
                         { key: 'SUPERVISOR', label: 'Supervisor' },
                         { key: 'OPERATOR', label: 'Operator' },
+                        { key: 'LEADER', label: 'Leader' },
                         { key: 'MAINTENANCE', label: 'Maintenance' },
                         { key: 'ENGINEERING', label: 'Engineering' },
                         { key: 'VENDOR', label: 'Vendor' },
