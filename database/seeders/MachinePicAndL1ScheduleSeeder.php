@@ -14,11 +14,12 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * PIC mesin injection + jadwal L1 Injection Molding,
- * sumber: "Daftar Mesin, Nomor Aset, dan PIC.xlsx".
+ * PIC mesin injection per shift + jadwal L1 Injection Molding,
+ * sumber: "Daftar Mesin, Nomor Aset, dan PIC (1).xlsx".
  *
- * Aman dijalankan ulang (idempotent) dan tidak menghapus PIC/mesin jadwal lain.
- * Kalau ada user/mesin/form yang tidak ketemu, seeder berhenti tanpa mengubah apa pun.
+ * PIC 35 mesin ini disamakan persis dengan Excel (PIC lain di mesin tsb dihapus).
+ * Aman dijalankan ulang. Kalau ada user/mesin/form yang tidak ketemu,
+ * seeder berhenti tanpa mengubah apa pun.
  *
  *   php artisan db:seed --class=MachinePicAndL1ScheduleSeeder --force
  */
@@ -27,52 +28,60 @@ class MachinePicAndL1ScheduleSeeder extends Seeder
     private const L1_FORM_CODE = 'FRM6B05612882C7A';
     private const L1_FORM_TITLE = 'L1 Injection Molding';
 
-    /** PIC alternatif, dipasang di semua mesin. */
-    private const ALTERNATES = ['Siti Nuryati', 'Roni'];
+    /** Supervisor shift 1, sama untuk semua mesin. */
+    private const SUPERVISOR_SHIFT_1 = 'Budi Santoso';
 
-    /** [lokasi, nomor aset, PIC TPM] */
+    /** PIC alternatif (semua shift), sama untuk semua mesin: [nama, jabatan]. */
+    private const ALTERNATES = [['Siti Nuryati', 'Leader'], ['Roni', 'SPV']];
+
+    /** [lokasi, nomor aset, PIC TPM shift 1, PIC TPM shift 2] */
     private const ROWS = [
-        ['MC-01', 'FMCINJ00051', 'Aceng'],
-        ['MC-02', 'FMCINJ00052', 'Aceng'],
-        ['MC-03', 'FMCINJ00059', 'Aceng'],
-        ['MC-04', 'FMCINJ00053', 'Aceng'],
-        ['MC-05', 'FMCINJ00054', 'Aceng'],
-        ['MC-06', 'FMCINJ00055', 'Rahmatia'],
-        ['MC-07', 'FMCINJ00024', 'Rahmatia'],
-        ['MC-08', 'FMCINJ00023', 'Rahmatia'],
-        ['MC-09', 'FMCINJ00025', 'Rahmatia'],
-        ['MC-10', 'FMCINJ00026', 'Rahmatia'],
-        ['MC-11', 'FMCINJ00027', 'Kadafi'],
-        ['MC-12', 'FMCINJ00002', 'Kadafi'],
-        ['MC-13', 'FMCINJ00004', 'Kadafi'],
-        ['MC-14', 'FMCINJ00008', 'Kadafi'],
-        ['MC-15', 'FMCINJ00009', 'Kadafi'],
-        ['MC-16', 'FMCINJ00010', 'Karyoto'],
-        ['MC-17', 'FMCINJ00028', 'Karyoto'],
-        ['MC-18', 'FMCINJ00029', 'Karyoto'],
-        ['MC-19', 'FMCINJ00045', 'Karyoto'],
-        ['MC-20', 'FMCINJ00046', 'Karyoto'],
-        ['MC-21', 'FMCINJ00005', 'Juat Rifa'],
-        ['MC-22', 'FMCINJ00018', 'Juat Rifa'],
-        ['MC-23', 'FMCINJ00060', 'Juat Rifa'],
-        ['MC-24', 'FMCINJ00011', 'Juat Rifa'],
-        ['MC-25', 'FMCINJ00012', 'Juat Rifa'],
-        ['MC-26', 'FMCINJ00013', 'Sahid'],
-        ['MC-27', 'FMCINJ00050', 'Sahid'],
-        ['MC-28', 'FMCINJ00061', 'Sahid'],
-        ['MC-29', 'FMCINJ00019', 'Sahid'],
-        ['MC-30', 'FMCINJ00047', 'Sahid'],
-        ['MC-31', 'FMCINJ00048', 'Aris Munandar'],
-        ['MC-32', 'FMCINJ00001', 'Aris Munandar'],
-        ['MC-33', 'FMCINJ00014', 'Aris Munandar'],
-        ['MC-34', 'FMCINJ00015', 'Aris Munandar'],
-        ['MC-35', 'FMCINJ00056', 'Aris Munandar'],
+        ['MC-01', 'FMCINJ00051', 'Eko Wahyudiono', 'Aceng'],
+        ['MC-02', 'FMCINJ00052', 'Eko Wahyudiono', 'Aceng'],
+        ['MC-03', 'FMCINJ00059', 'Eko Wahyudiono', 'Aceng'],
+        ['MC-04', 'FMCINJ00053', 'Eko Wahyudiono', 'Aceng'],
+        ['MC-05', 'FMCINJ00054', 'Eko Wahyudiono', 'Aceng'],
+        ['MC-06', 'FMCINJ00055', 'Dwi Hanjani', 'Rahmatia'],
+        ['MC-07', 'FMCINJ00024', 'Dwi Hanjani', 'Rahmatia'],
+        ['MC-08', 'FMCINJ00023', 'Dwi Hanjani', 'Rahmatia'],
+        ['MC-09', 'FMCINJ00025', 'Dwi Hanjani', 'Rahmatia'],
+        ['MC-10', 'FMCINJ00026', 'Dwi Hanjani', 'Rahmatia'],
+        ['MC-11', 'FMCINJ00027', 'Enjang', 'Kadafi'],
+        ['MC-12', 'FMCINJ00002', 'Enjang', 'Kadafi'],
+        ['MC-13', 'FMCINJ00004', 'Enjang', 'Kadafi'],
+        ['MC-14', 'FMCINJ00008', 'Enjang', 'Kadafi'],
+        ['MC-15', 'FMCINJ00009', 'Enjang', 'Kadafi'],
+        ['MC-16', 'FMCINJ00010', 'Andi Suhandi', 'Karyoto'],
+        ['MC-17', 'FMCINJ00028', 'Andi Suhandi', 'Karyoto'],
+        ['MC-18', 'FMCINJ00029', 'Andi Suhandi', 'Karyoto'],
+        ['MC-19', 'FMCINJ00045', 'Andi Suhandi', 'Karyoto'],
+        ['MC-20', 'FMCINJ00046', 'Andi Suhandi', 'Karyoto'],
+        ['MC-21', 'FMCINJ00005', 'Soleh', 'Juat Rifa'],
+        ['MC-22', 'FMCINJ00018', 'Soleh', 'Juat Rifa'],
+        ['MC-23', 'FMCINJ00060', 'Soleh', 'Juat Rifa'],
+        ['MC-24', 'FMCINJ00011', 'Soleh', 'Juat Rifa'],
+        ['MC-25', 'FMCINJ00012', 'Soleh', 'Juat Rifa'],
+        ['MC-26', 'FMCINJ00013', 'Miftahudin', 'Sahid'],
+        ['MC-27', 'FMCINJ00050', 'Miftahudin', 'Sahid'],
+        ['MC-28', 'FMCINJ00061', 'Miftahudin', 'Sahid'],
+        ['MC-29', 'FMCINJ00019', 'Miftahudin', 'Sahid'],
+        ['MC-30', 'FMCINJ00047', 'Miftahudin', 'Sahid'],
+        ['MC-31', 'FMCINJ00048', 'Rohadi', 'Aris Munandar'],
+        ['MC-32', 'FMCINJ00001', 'Rohadi', 'Aris Munandar'],
+        ['MC-33', 'FMCINJ00014', 'Rohadi', 'Aris Munandar'],
+        ['MC-34', 'FMCINJ00015', 'Rohadi', 'Aris Munandar'],
+        ['MC-35', 'FMCINJ00056', 'Rohadi', 'Aris Munandar'],
     ];
 
     public function run(): void
     {
         // 1. Validasi semua referensi dulu, sebelum menulis apa pun.
-        $names = array_unique(array_merge(array_column(self::ROWS, 2), self::ALTERNATES));
+        $names = array_unique(array_merge(
+            array_column(self::ROWS, 2),
+            array_column(self::ROWS, 3),
+            [self::SUPERVISOR_SHIFT_1],
+            array_column(self::ALTERNATES, 0),
+        ));
         $userIds = [];
         $missing = [];
         foreach ($names as $name) {
@@ -116,35 +125,46 @@ class MachinePicAndL1ScheduleSeeder extends Seeder
                 'due_window_days' => 1,
             ])->save();
 
-            foreach (self::ROWS as [$location, $code, $pic]) {
+            foreach (self::ROWS as [$location, $code, $shift1, $shift2]) {
                 $machineId = (int) $machineIds[$code];
-                $picIds = array_values(array_unique(array_merge(
-                    [$userIds[$pic]],
-                    array_map(fn ($n) => $userIds[$n], self::ALTERNATES),
-                )));
 
+                // [user_id => [shift, position]]; urutan = prioritas kalau nama dobel.
+                $pics = [];
+                $pics[$userIds[$shift1]] = [1, null];
+                $pics[$userIds[self::SUPERVISOR_SHIFT_1]] ??= [1, 'Supervisor'];
+                $pics[$userIds[$shift2]] ??= [2, null];
+                foreach (self::ALTERNATES as [$name, $position]) {
+                    $pics[$userIds[$name]] ??= [null, $position];
+                }
+
+                // Rincian per shift dibaca dari machine_pics; kolom teks ini hanya cadangan.
                 Machine::whereKey($machineId)->update([
                     'location'       => $location,
-                    'pic_department' => implode(', ', array_merge([$pic], self::ALTERNATES)),
+                    'pic_department' => "{$shift1}, {$shift2}",
                 ]);
 
-                foreach ($picIds as $userId) {
-                    DB::table('machine_pics')->insertOrIgnore([
-                        'machine_id' => $machineId,
-                        'user_id'    => $userId,
-                        'created_at' => now(),
-                    ]);
+                // Ganti total: PIC yang tidak ada di Excel dihapus dari mesin ini.
+                DB::table('machine_pics')
+                    ->where('machine_id', $machineId)
+                    ->whereNotIn('user_id', array_keys($pics))
+                    ->delete();
+
+                foreach ($pics as $userId => [$shift, $position]) {
+                    DB::table('machine_pics')->updateOrInsert(
+                        ['machine_id' => $machineId, 'user_id' => $userId],
+                        ['shift' => $shift, 'position' => $position, 'created_at' => now()],
+                    );
                 }
 
                 $schedule->scheduleMachines()->updateOrCreate(
                     ['machine_id' => $machineId],
-                    ['assigned_user_ids' => $picIds],
+                    ['assigned_user_ids' => array_keys($pics)],
                 );
             }
         });
 
         Artisan::call('tasks:generate');
 
-        $this->command?->info('PIC dipasang untuk ' . count(self::ROWS) . ' mesin dan jadwal L1 Injection Molding (Senin–Jumat) disimpan.');
+        $this->command?->info('PIC per shift dipasang untuk ' . count(self::ROWS) . ' mesin dan jadwal L1 Injection Molding (Senin–Jumat) disimpan.');
     }
 }

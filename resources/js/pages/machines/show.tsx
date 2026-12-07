@@ -306,7 +306,7 @@ export default function MachineShow({
         { label: 'Lokasi Pasang', value: currentMachine.location },
         { label: 'Area / Zone', value: currentMachine.area },
         { label: 'Departemen', value: currentMachine.department },
-        { label: 'PIC Departemen', value: currentMachine.picDepartment },
+        { label: 'PIC (per Shift)', value: currentMachine.picDepartment },
         { label: 'Commission Date', value: currentMachine.commissionDate }
     ];
 

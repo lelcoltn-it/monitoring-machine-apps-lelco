@@ -59,8 +59,24 @@ class Machine extends Model
     public function pics()
     {
         return $this->belongsToMany(User::class, 'machine_pics', 'machine_id', 'user_id')
-            ->withPivot('created_at')
+            ->withPivot('created_at', 'shift', 'position')
             ->orderBy('users.full_name');
+    }
+
+    /** Ringkasan PIC per shift, mis. "Shift 1: A, B (Supervisor) · Shift 2: C · Alternatif: D". */
+    public function picShiftText(): string
+    {
+        if ($this->pics->every(fn ($p) => $p->pivot->shift === null && $p->pivot->position === null)) {
+            return $this->picNamesText();
+        }
+
+        return $this->pics
+            ->sortBy(fn ($p) => $p->pivot->shift ?? 99)
+            ->groupBy(fn ($p) => $p->pivot->shift ? 'Shift ' . $p->pivot->shift : 'Alternatif')
+            ->map(fn ($group, $label) => $label . ': ' . $group
+                ->map(fn ($p) => $p->full_name . ($p->pivot->position ? " ({$p->pivot->position})" : ''))
+                ->implode(', '))
+            ->implode(' · ');
     }
 
     /** Mesin tanpa satu PIC pun berarti aturan belum dipasang, jadi masih terbuka. */

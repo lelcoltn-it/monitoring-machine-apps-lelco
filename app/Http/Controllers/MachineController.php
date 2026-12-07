@@ -268,7 +268,7 @@ class MachineController extends Controller
                 'location'          => $machine->location,
                 'department'        => $machine->department,
                 'area'              => $machine->area,
-                'picDepartment'     => $machine->picNamesText(),
+                'picDepartment'     => $machine->picShiftText(),
                 'pics'              => $machine->pics
                     ->map(fn (User $pic) => [
                         'id'         => $pic->id,
@@ -276,6 +276,8 @@ class MachineController extends Controller
                         'role'       => (string) $pic->role,
                         'department' => $pic->department,
                         'is_active'  => (bool) $pic->is_active,
+                        'shift'      => $pic->pivot->shift,
+                        'position'   => $pic->pivot->position,
                     ])
                     ->values()
                     ->all(),
